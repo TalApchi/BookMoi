@@ -1,5 +1,5 @@
-// End-to-end check of milestone 1 in a real Chrome.
-// Usage: npm run build && npx vite preview --port 4173 & node scripts/verify.mjs
+// End-to-end check of the draft wizard in a real Chrome.
+// Usage: npm run build && GEN_MODE=mock DATA_DIR=/tmp/bm-test PORT=4173 node server/index.ts & npm run verify
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 
@@ -189,12 +189,12 @@ await page.goto(BASE + '#/books')
 await page.getByRole('link', { name: 'פתיחת הספר של נועה' }).click()
 await page.getByRole('heading', { name: 'סקירת הספר' }).waitFor()
 const overview = await page.locator('main').innerText()
-for (const text of ['נועה והכלב שלה בוטן', 'מסע לירח בפיג׳מה', 'אומץ', 'גיל 4', 'טקסט מנוקד', 'ישר לטיוטה מלאה', 'בוטן', 'חיית מחמד', 'אוזן ימין מקופלת', 'כתם לבן על החזה', 'נמש על הלחי השמאלית', 'כמו בתמונות', 'יחובר בשלב הבא']) {
+for (const text of ['נועה והכלב שלה בוטן', 'מסע לירח בפיג׳מה', 'אומץ', 'גיל 4', 'טקסט מנוקד', 'ישר לטיוטה מלאה', 'בוטן', 'חיית מחמד', 'אוזן ימין מקופלת', 'כתם לבן על החזה', 'נמש על הלחי השמאלית', 'כמו בתמונות']) {
   check(`overview shows "${text}"`, overview.includes(text))
 }
 await page.waitForFunction(() => [...document.querySelectorAll('img.photo')].filter((i) => i.naturalWidth > 0).length === 3)
 check('overview shows all 3 photos', true)
-check('generate button disabled (not simulated)', await page.getByRole('button', { name: 'יצירת הספר' }).isDisabled())
+check('create button enabled once the draft is complete', await page.getByRole('button', { name: 'יצירת הספר' }).isEnabled())
 await page.screenshot({ path: `${SHOTS}/04-overview-desktop.png`, fullPage: true })
 
 // 8. Edit brief + character from overview

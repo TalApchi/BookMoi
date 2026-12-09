@@ -6,13 +6,20 @@ import { useEffect, useState } from 'react'
 
 export type BookSection = 'setup' | 'characters' | 'overview'
 
+/** Steps of a book after it was sent to the server ("made"). */
+export type MadeSection = 'characters' | 'story' | 'book' | 'order' | 'status'
+
 export type Route =
   | { name: 'home' }
   | { name: 'books' }
   | { name: 'book'; id: string; section: BookSection; focus: string | null }
+  | { name: 'made'; id: string; section: MadeSection }
+  | { name: 'admin' }
+  | { name: 'admin-book'; id: string }
   | { name: 'not-found' }
 
 const SECTIONS: BookSection[] = ['setup', 'characters', 'overview']
+const MADE_SECTIONS: MadeSection[] = ['characters', 'story', 'book', 'order', 'status']
 
 export function parseHash(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#/, '').split('?')
@@ -23,6 +30,11 @@ export function parseHash(hash: string): Route {
     const focus = new URLSearchParams(query).get('focus')
     return { name: 'book', id: parts[1], section: parts[2] as BookSection, focus }
   }
+  if (parts[0] === 'b' && parts[1] && MADE_SECTIONS.includes(parts[2] as MadeSection) && parts.length === 3) {
+    return { name: 'made', id: parts[1], section: parts[2] as MadeSection }
+  }
+  if (parts[0] === 'admin' && parts.length === 1) return { name: 'admin' }
+  if (parts[0] === 'admin' && parts[1] && parts.length === 2) return { name: 'admin-book', id: parts[1] }
   return { name: 'not-found' }
 }
 
@@ -31,6 +43,9 @@ export const paths = {
   books: () => '#/books',
   book: (id: string, section: BookSection, focus?: string) =>
     `#/book/${id}/${section}${focus ? `?focus=${encodeURIComponent(focus)}` : ''}`,
+  made: (id: string, section: MadeSection) => `#/b/${id}/${section}`,
+  admin: () => '#/admin',
+  adminBook: (id: string) => `#/admin/${id}`,
 }
 
 export function navigate(href: string): void {

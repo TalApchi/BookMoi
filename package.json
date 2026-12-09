@@ -8,11 +8,17 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "verify:order": "node scripts/verify-order.mjs",
+    "start": "node server/index.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^5.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
@@ -23,5 +29,8 @@
     "playwright-core": "^1.65.2",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

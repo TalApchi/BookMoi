@@ -1,6 +1,7 @@
+import { api, type Me } from '../api/client'
 import { paths, type Route } from '../routing/router'
 
-export function AppHeader({ route }: { route: Route }) {
+export function AppHeader({ route, me }: { route: Route; me: Me | null }) {
   const onHome = route.name === 'home'
   return (
     <header className="app-header">
@@ -32,6 +33,23 @@ export function AppHeader({ route }: { route: Route }) {
         <a href={paths.books()} aria-current={route.name === 'books' ? 'page' : undefined}>
           הספרים שלי
         </a>
+        {me?.role === 'admin' && (
+          <a href={paths.admin()} aria-current={route.name === 'admin' ? 'page' : undefined}>
+            ניהול
+          </a>
+        )}
+        {me && (
+          <button
+            type="button"
+            className="link-btn nav-quiet"
+            onClick={async () => {
+              await api('logout', { method: 'POST' }).catch(() => undefined)
+              window.location.reload()
+            }}
+          >
+            יציאה
+          </button>
+        )}
       </nav>
     </header>
   )

@@ -43,6 +43,7 @@ export function createProject(): BookProject {
     characters: [createCharacter('protagonist')],
     pages: [],
     printFormat: { id: 'hardcover-standard', trimSizeMm: null, pageCount: null },
+    serverBookId: null,
   }
 }
 
@@ -119,8 +120,8 @@ export function readiness(project: BookProject): ReadinessItem[] {
     { id: 'p-photo', label: 'לפחות תמונה אחת של הדמות הראשית', done: p.photos.length > 0, section: 'characters' },
     {
       id: 'p-photos3',
-      label: 'מומלץ: 3 תמונות או יותר מזוויות שונות',
-      done: p.photos.length >= 3,
+      label: 'מומלץ: עוד תמונה אחת, של כל הגוף',
+      done: p.photos.length >= 2,
       section: 'characters',
       soft: true,
     },

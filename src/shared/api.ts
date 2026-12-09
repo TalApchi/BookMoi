@@ -1,0 +1,185 @@
+/**
+ * The shape of a book once it lives on the server (after the parent presses
+ * "create the book"). Shared by the website (src) and the server (server/),
+ * so both always agree on what a book looks like.
+ *
+ * The draft wizard (src/domain) stays in the browser. The server copy starts
+ * from that draft and then holds everything generated: character portraits,
+ * the story, illustrations, the order and Tal's review.
+ */
+
+export type ServerCharacterStatus = 'generating' | 'ready' | 'approved' | 'failed'
+
+export interface PortraitCandidate {
+  imageId: string
+}
+
+export interface ServerCharacter {
+  id: string
+  role: 'protagonist' | 'supporting'
+  name: string
+  kind: 'child' | 'adult' | 'pet' | 'fictional' | null
+  pronouns: 'he' | 'she' | null
+  appearanceNotes: string
+  identifyingFeatures: string[]
+  clothing: 'keep-reference' | 'story-appropriate'
+  /** The parent's photos, resized on upload. First one is the main face photo. */
+  photoIds: string[]
+  /** English description written by the vision model from the photos (used in every prompt). */
+  description: string
+  status: ServerCharacterStatus
+  /** Portrait options from the latest round (usually 4). */
+  candidates: PortraitCandidate[]
+  rounds: number
+  approvedImageId: string | null
+  /** What the parent asked to change for the next round, if anything. */
+  feedback: string
+  error: string | null
+}
+
+export interface StoryIdea {
+  title: string
+  summary: string
+}
+
+export interface JudgeResult {
+  scores: Record<string, number>
+  missing: string[]
+  extra: string[]
+  problems: string
+  pass: boolean
+  error?: string
+}
+
+export interface IllustrationAttempt {
+  imageId: string
+  at: string
+  judge: JudgeResult | null
+}
+
+export type IllustrationStatus = 'pending' | 'generating' | 'ready' | 'failed'
+
+export interface Illustration {
+  status: IllustrationStatus
+  imageId: string | null
+  attempts: IllustrationAttempt[]
+  /** Set when the text changed after this picture was drawn. */
+  outdated: boolean
+  /** Tal's manual review, logged next to the automatic judge. */
+  review: { verdict: 'approved' | 'rejected'; note: string; at: string } | null
+  error: string | null
+}
+
+export interface ServerPage {
+  id: string
+  /** 0 = cover. */
+  number: number
+  /** What is printed (with niqqud when vocalization is on). */
+  text: string
+  /** Same text without niqqud (used for editing and rewriting). */
+  plainText: string
+  /** English scene description for the illustrator. */
+  scene: string
+  /** Character ids on this page. */
+  cast: string[]
+  /** Extra figures the story wants visible (e.g. "a friendly owl"); the checker allows them. */
+  extras: string
+  illustration: Illustration
+}
+
+export type BookStage = 'characters' | 'story' | 'writing' | 'illustrating' | 'review' | 'ordered'
+
+export interface Job {
+  kind: 'portraits' | 'ideas' | 'story' | 'illustrate' | 'rewrite'
+  status: 'running' | 'done' | 'failed'
+  message: string
+  done: number
+  total: number
+  startedAt: string
+  error: string | null
+}
+
+export type OrderStatus = 'awaiting-review' | 'approved-for-print' | 'printing' | 'shipped' | 'returned-to-customer'
+
+export interface Shipping {
+  fullName: string
+  phone: string
+  email: string
+  street: string
+  city: string
+  zip: string
+  notes: string
+}
+
+export interface Order {
+  number: string
+  placedAt: string
+  shipping: Shipping
+  copies: number
+  /** Prices in shekels, shown as examples in the demo. */
+  unitPrice: number
+  shippingPrice: number
+  total: number
+  /** The demo never charges anyone. */
+  payment: 'demo-no-charge'
+  status: OrderStatus
+  adminNote: string
+  history: { at: string; status: OrderStatus; note: string }[]
+}
+
+export interface CostLog {
+  images: number
+  judgeCalls: number
+  textCalls: number
+  usd: number
+}
+
+export interface ServerBook {
+  id: string
+  draftId: string
+  createdAt: string
+  updatedAt: string
+  readerAge: number
+  vocalized: boolean
+  generationPreference: 'suggestions' | 'direct'
+  idea: string
+  theme: string
+  stage: BookStage
+  characters: ServerCharacter[]
+  ideas: StoryIdea[]
+  title: string
+  /** Title with niqqud, as printed on the cover. */
+  titleVocalized: string
+  /** Default outfit per character id (English, for the illustrator). */
+  outfits: Record<string, string>
+  cover: ServerPage | null
+  pages: ServerPage[]
+  job: Job | null
+  order: Order | null
+  costs: CostLog
+}
+
+export type PageEditMode = 'preserve-rest' | 'revise-rest'
+
+export const DEMO_PRICES = { unit: 189, shipping: 25, extraCopy: 149 }
+
+export function orderTotal(copies: number): number {
+  return DEMO_PRICES.unit + Math.max(0, copies - 1) * DEMO_PRICES.extraCopy + DEMO_PRICES.shipping
+}
+
+export function imageUrl(bookId: string, imageId: string): string {
+  return `api/books/${bookId}/images/${imageId}`
+}
+
+/** One row of "My books" (GET /api/books). */
+export interface BookSummary {
+  id: string
+  draftId: string
+  title: string
+  titleVocalized: string
+  stage: BookStage
+  createdAt: string
+  names: string[]
+  coverImageId: string | null
+  order: { number: string; status: OrderStatus } | null
+}
