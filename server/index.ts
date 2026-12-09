@@ -19,6 +19,7 @@ import {
   type Shipping,
 } from '../src/shared/api.ts'
 import { textProvider } from './ai.ts'
+import { pickWorld } from './prompts.ts'
 import { config } from './config.ts'
 import * as pipeline from './pipeline.ts'
 import { createBook, getBook, listBooks, nextOrderNumber, NotFound, readImage, saveImage, updateBook } from './store.ts'
@@ -90,7 +91,13 @@ app.use('/api/*', async (c, next) => {
 })
 
 app.get('/api/me', (c) =>
-  c.json({ role: c.get('role'), mode: config.mode, textProvider: textProvider(), bookPages: config.bookPages }),
+  c.json({
+    role: c.get('role'),
+    mode: config.mode,
+    textProvider: textProvider(),
+    bookPages: config.bookPages,
+    persistentStorage: config.persistentStorage,
+  }),
 )
 
 // ---------------- helpers ----------------
@@ -161,6 +168,7 @@ app.post('/api/books', async (c) => {
     ideas: [],
     title: '',
     titleVocalized: '',
+    world: '',
     outfits: {},
     cover: null,
     pages: [],
@@ -202,8 +210,11 @@ app.post('/api/books', async (c) => {
       error: null,
     })
   }
+  const hero = newBook.characters.find((x) => x.role === 'protagonist')?.name ?? ''
+  const world = pickWorld(await pipeline.worldsUsed(hero))
   await updateBook(id, (b) => {
     b.characters = newBook.characters
+    b.world = world
   })
   const started = await pipeline.startPortraits(
     id,
@@ -452,6 +463,7 @@ await pipeline.recoverInterrupted()
 serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(
     `BookMoi on http://localhost:${config.port}  mode=${config.mode}  text=${textProvider()}  data=${config.dataDir}` +
-      (config.demoPassword ? '' : '  (no DEMO_PASSWORD: open to anyone, local use only)'),
+      (config.demoPassword ? '' : '  (no DEMO_PASSWORD: open to anyone, local use only)') +
+      (config.persistentStorage ? '' : '  WARNING: no volume, books are lost on every deploy'),
   )
 })

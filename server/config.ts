@@ -33,10 +33,12 @@ export const config = {
   /** Lowest judge score (1-10) a character may get for the page to pass. */
   judgeThreshold: num(env.JUDGE_THRESHOLD, 7),
   /** Pages illustrated at the same time. */
-  parallel: num(env.PARALLEL_PAGES, 3),
+  parallel: num(env.PARALLEL_PAGES, 6),
   /** Price per generated 2K image in USD (Nano Banana Pro list price). */
   imagePriceUsd: num(env.IMAGE_PRICE_USD, 0.134),
   mockDelayMs: num(env.MOCK_DELAY_MS, 400),
+  /** False when running on Railway without a volume: every deploy would wipe all books. */
+  persistentStorage: Boolean(env.DATA_DIR || env.RAILWAY_VOLUME_MOUNT_PATH || !env.RAILWAY_ENVIRONMENT),
 }
 
 export type Config = typeof config

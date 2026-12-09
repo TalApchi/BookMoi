@@ -170,8 +170,11 @@ export function BookSetup({ editor }: { editor: ProjectEditor }) {
         </section>
 
         <div className="form-footer">
-          <a className="btn btn-primary" href={paths.book(project.id, 'characters')}>
-            המשך לדמויות
+          <a className="link-quiet" href={paths.book(project.id, 'characters')}>
+            חזרה לדמויות
+          </a>{' '}
+          <a className="btn btn-primary" href={paths.book(project.id, 'overview')}>
+            המשך לסקירה
           </a>
         </div>
       </form>

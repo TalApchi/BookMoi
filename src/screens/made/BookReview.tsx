@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { BookViewer } from './BookViewer'
 import type { PageEditMode, ServerBook, ServerPage } from '../../shared/api'
 import { paths } from '../../routing/router'
 import { Notice } from '../../ui/Notice'
@@ -6,6 +7,10 @@ import { BookImage, JobBar, useAction, type Accept } from './common'
 
 /** Step 3: the whole book, page by page. Edit text, redraw pictures, then order. */
 export function BookReview({ book, accept }: { book: ServerBook; accept: Accept; reload: () => void }) {
+  const [view, setView] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const current = view === 0 ? book.cover : book.pages[view - 1]
+  useEffect(() => setEditing(false), [view])
   const readOnly = book.order !== null && book.order.status !== 'returned-to-customer'
   const running = book.job?.status === 'running'
   const notReady = [book.cover, ...book.pages].filter((p) => !p || p.illustration.status !== 'ready').length
@@ -37,16 +42,29 @@ export function BookReview({ book, accept }: { book: ServerBook; accept: Accept;
       <JobBar book={book} accept={accept} />
       {outdated > 0 && !readOnly && (
         <Notice tone="info" title={`${outdated === 1 ? 'עמוד אחד השתנה' : `${outdated} עמודים השתנו`} מאז שצוירו`}>
-          <p>הטקסט כבר לא בדיוק מתאים לציור. אפשר לצייר אותם מחדש, או להשאיר אם זה בסדר לכם. העמודים מסומנים למטה.</p>
+          <p>הטקסט כבר לא בדיוק מתאים לציור. אפשר לצייר אותם מחדש, או להשאיר אם זה בסדר לכם. העמודים מסומנים ברשימת העמודים שמתחת לספר.</p>
         </Notice>
       )}
 
-      {book.cover && <Cover book={book} page={book.cover} accept={accept} readOnly={readOnly} />}
-      <ol className="book-pages">
-        {book.pages.map((p) => (
-          <PageCard key={p.id} book={book} page={p} accept={accept} readOnly={readOnly} />
-        ))}
-      </ol>
+      <BookViewer book={book} view={view} onView={setView} />
+
+      {!readOnly && current && (
+        <section className="page-tools" aria-label={view === 0 ? 'עריכת הכריכה' : `עריכת עמוד ${view}`}>
+          <h2 className="page-num">{view === 0 ? 'הכריכה' : `עמוד ${view}`}</h2>
+          {view > 0 &&
+            (editing ? (
+              <TextEditor key={current.id} book={book} page={current} accept={accept} onDone={() => setEditing(false)} />
+            ) : (
+              <div className="row-actions">
+                <button type="button" className="btn btn-quiet btn-sm" disabled={running} onClick={() => setEditing(true)}>
+                  עריכת הטקסט
+                </button>
+              </div>
+            ))}
+          {view === 0 && <p className="field-hint">את שם הספר אנחנו מדפיסים מעל הציור, כך שהאותיות תמיד חדות ונכונות.</p>}
+          {!editing && <Redraw key={`r-${current.id}`} book={book} page={current} accept={accept} />}
+        </section>
+      )}
 
       {!readOnly && (
         <div className="form-footer">
@@ -57,62 +75,6 @@ export function BookReview({ book, accept }: { book: ServerBook; accept: Accept;
         </div>
       )}
     </div>
-  )
-}
-
-function Cover({ book, page, accept, readOnly }: { book: ServerBook; page: ServerPage; accept: Accept; readOnly: boolean }) {
-  return (
-    <section className="cover-card" aria-label="הכריכה">
-      <div className="cover-art">
-        {page.illustration.imageId ? <BookImage book={book} imageId={page.illustration.imageId} alt="איור הכריכה" /> : <span className="making-empty" />}
-        <p className="cover-title" aria-hidden="true">
-          {book.titleVocalized || book.title}
-        </p>
-      </div>
-      <div className="page-side">
-        <p className="page-num">כריכה</p>
-        <p className="field-hint">את שם הספר אנחנו מדפיסים מעל הציור, כך שהאותיות תמיד חדות ונכונות.</p>
-        {!readOnly && <Redraw book={book} page={page} accept={accept} />}
-      </div>
-    </section>
-  )
-}
-
-function PageCard({ book, page, accept, readOnly }: { book: ServerBook; page: ServerPage; accept: Accept; readOnly: boolean }) {
-  const [editing, setEditing] = useState(false)
-  const ill = page.illustration
-  return (
-    <li className="page-card" aria-label={`עמוד ${page.number}`}>
-      <div className="page-art">
-        {ill.imageId ? (
-          <BookImage book={book} imageId={ill.imageId} alt={`איור לעמוד ${page.number}`} />
-        ) : (
-          <span className="making-empty">{ill.status === 'failed' ? 'הציור נכשל' : 'מציירים…'}</span>
-        )}
-        {ill.status === 'generating' && <span className="art-badge">מציירים מחדש…</span>}
-        {ill.outdated && <span className="art-badge art-badge-warn">הטקסט השתנה מאז הציור</span>}
-      </div>
-      <div className="page-side">
-        <p className="page-num">עמוד {page.number}</p>
-        {editing ? (
-          <TextEditor book={book} page={page} accept={accept} onDone={() => setEditing(false)} />
-        ) : (
-          <>
-            <p className="page-text" lang="he">
-              {page.text}
-            </p>
-            {!readOnly && (
-              <div className="row-actions">
-                <button type="button" className="btn btn-quiet btn-sm" disabled={book.job?.status === 'running'} onClick={() => setEditing(true)}>
-                  עריכת הטקסט
-                </button>
-              </div>
-            )}
-          </>
-        )}
-        {!readOnly && !editing && <Redraw book={book} page={page} accept={accept} />}
-      </div>
-    </li>
   )
 }
 
@@ -177,15 +139,17 @@ function Redraw({ book, page, accept }: { book: ServerBook; page: ServerPage; ac
   const [note, setNote] = useState('')
   const { run, pending, error } = useAction(accept)
   const ill = page.illustration
+  // Only versions that passed the likeness check (plus the one in the book) are offered.
+  const shown = ill.attempts.filter((a) => a.judge?.pass || a.imageId === ill.imageId)
   const running = book.job?.status === 'running'
   const label = page.number === 0 ? 'הכריכה' : `עמוד ${page.number}`
   return (
     <div className="redraw">
-      {ill.attempts.length > 1 && (
+      {shown.length > 1 && (
         <div className="attempts">
           <p className="field-hint">גרסאות של הציור (לחצו כדי לבחור):</p>
           <ul>
-            {ill.attempts.map((a, i) => (
+            {shown.map((a, i) => (
               <li key={a.imageId}>
                 <button
                   type="button"

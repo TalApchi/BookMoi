@@ -150,6 +150,8 @@ export interface ServerBook {
   title: string
   /** Title with niqqud, as printed on the cover. */
   titleVocalized: string
+  /** The randomly drawn "world" (setting, season, time) that keeps books with the same heroes different. */
+  world: string
   /** Default outfit per character id (English, for the illustrator). */
   outfits: Record<string, string>
   cover: ServerPage | null

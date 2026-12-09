@@ -294,11 +294,9 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
         </div>
       </div>
       <footer className="char-panel-foot">
-        <a className="link-quiet" href={paths.book(project.id, 'setup')}>
-          חזרה
-        </a>
-        <a className="btn btn-primary" href={paths.book(project.id, 'overview')}>
-          שמירה והמשך לסקירה
+        <span />
+        <a className="btn btn-primary" href={paths.book(project.id, 'setup')}>
+          המשך לסיפור
         </a>
       </footer>
     </section>

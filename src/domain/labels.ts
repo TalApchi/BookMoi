@@ -4,7 +4,7 @@ export const KIND_LABELS: Record<CharacterKind, string> = {
   child: 'ילד או ילדה',
   adult: 'מבוגר',
   pet: 'חיית מחמד',
-  fictional: 'דמות דמיונית',
+  fictional: 'צעצוע או דמות דמיונית',
 }
 
 export const PRONOUN_LABELS: Record<Pronouns, string> = {
