@@ -13,7 +13,7 @@ export function useCreateBook() {
     setError(null)
     try {
       const project = await saveProject(createProject())
-      navigate(paths.book(project.id, 'setup'))
+      navigate(paths.book(project.id, 'characters'))
     } catch (e) {
       setError(toStorageError(e))
       setCreating(false)

@@ -10,6 +10,7 @@ export interface Me {
   mode: 'real' | 'mock'
   textProvider: string
   bookPages: number
+  persistentStorage: boolean
 }
 
 export class ApiError extends Error {

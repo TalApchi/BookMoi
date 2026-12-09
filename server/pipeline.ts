@@ -218,13 +218,30 @@ export async function approvePortrait(bookId: string, cid: string, imageId: stri
   })
 }
 
+// ---------------- variety ----------------
+
+/** Short notes about earlier books with the same main character, so a new book does not repeat them. */
+async function earlierBooks(book: ServerBook): Promise<string[]> {
+  const hero = book.characters.find((c) => c.role === 'protagonist')?.name
+  if (!hero) return []
+  return (await listBooks())
+    .filter((b) => b.id !== book.id && b.title && b.characters.some((c) => c.role === 'protagonist' && c.name === hero))
+    .slice(0, 6)
+    .map((b) => `"${b.title}" (${b.world || 'setting unknown'}: ${b.pages.map((p) => p.plainText).join(' ').slice(0, 160)}...)`)
+}
+
+/** Earlier settings of the same hero, to draw a new one. */
+export async function worldsUsed(heroName: string): Promise<string[]> {
+  return (await listBooks()).filter((b) => b.characters.some((c) => c.role === 'protagonist' && c.name === heroName)).map((b) => b.world ?? '')
+}
+
 // ---------------- 3. ideas ----------------
 
 export function startIdeas(bookId: string): Promise<ServerBook> {
   return startJob(bookId, 'ideas', 'חושבים על כיווני סיפור', 1, async (progress) => {
     const book = await getBook(bookId)
     const meter = emptyMeter()
-    const out = await textJson<{ ideas: StoryIdea[] }>(P.storySystem(book), P.ideasPrompt(book), P.ideasSchema, meter, () => ({
+    const out = await textJson<{ ideas: StoryIdea[] }>(P.storySystem(book), P.ideasPrompt(book, await earlierBooks(book)), P.ideasSchema, meter, () => ({
       ideas: [
         { title: 'הרפתקה בגינה', summary: `${book.characters[0].name} יוצא לחפש משהו שאבד, ומגלה בדרך חבר חדש.` },
         { title: 'הלילה שבו הירח נעלם', summary: `${book.characters[0].name} מחפשים את הירח בכל הבית, ומוצאים אותו במקום הכי מפתיע.` },
@@ -267,7 +284,7 @@ export function startStory(bookId: string, direction: string, notes: string): Pr
       const meter = emptyMeter()
       const out = await textJson<P.StoryOut>(
         P.storySystem(book),
-        P.storyPrompt(book, config.bookPages, direction, notes),
+        P.storyPrompt(book, config.bookPages, direction, notes, await earlierBooks(book)),
         P.storySchema,
         meter,
         () => mockStory(book),
@@ -372,7 +389,8 @@ async function illustrateOne(bookId: string, pageId: string, note: string) {
   let n = 1
   for (const [i, c] of cast.entries()) {
     const imgs = [portraits[i]]
-    if (i < photoBudget && c.photoIds[0]) imgs.push(await loadImg(bookId, c.photoIds[0]))
+    // A toy's photo is a frozen pose; giving it to the illustrator makes it paste that pose on every page.
+    if (i < photoBudget && c.photoIds[0] && c.kind !== 'fictional') imgs.push(await loadImg(bookId, c.photoIds[0]))
     refs.push(...imgs)
     legendParts.push(
       imgs.length === 2
@@ -388,7 +406,7 @@ async function illustrateOne(bookId: string, pageId: string, note: string) {
     description: `${c.name}, ${c.description}`,
     images: [portraits[i]],
   }))
-  const aspect = page.number === 0 ? '3:4' : '4:3'
+  const aspect = '4:3' // landscape book: cover and pages share one size
 
   const meter = emptyMeter()
   let best: { imageId: string; score: number; judge: JudgeResult } | null = null

@@ -3,8 +3,8 @@ import type { BookProject } from '../domain/types'
 import { paths, type BookSection } from '../routing/router'
 
 const STEPS: { section: BookSection; label: string }[] = [
-  { section: 'setup', label: 'פרטי הספר' },
   { section: 'characters', label: 'הדמויות' },
+  { section: 'setup', label: 'הסיפור' },
   { section: 'overview', label: 'סקירה' },
 ]
 

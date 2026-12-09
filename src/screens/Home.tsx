@@ -32,7 +32,7 @@ export function Home() {
           </h1>
           <p className="home-lede">
             מעלים כמה תמונות, מספרים רעיון במשפט אחד או בעמוד שלם, ומקבלים ספר מאויר בכריכה קשה לגילאי 2 עד 6, שבו כולם מזהים את
-            נועה מהעמוד הראשון.
+            הגיבור או הגיבורה מהעמוד הראשון.
           </p>
           <div className="home-actions">
             {startButton()}
@@ -54,7 +54,7 @@ export function Home() {
               artSrc={`${SAMPLE}/noa-illustration.svg`}
               artAlt="איור לדוגמה של אותה ילדה"
               photoLabel="התמונה שלכם"
-              artLabel="נועה בספר"
+              artLabel="ובספר"
             />
           </div>
           <span className="hand-note hand-note-hero" aria-hidden="true">

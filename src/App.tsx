@@ -56,6 +56,11 @@ export default function App() {
           מצב בדיקה: הציורים והסיפור הם דמה, בלי בינה מלאכותית ובלי עלות.
         </p>
       )}
+      {isAdmin && me && !me.persistentStorage && (
+        <p className="mock-banner storage-banner" role="alert">
+          אזהרה למנהל: אין אחסון קבוע (Volume). כל עדכון של האתר ימחק את כל הספרים. ב-Railway: Attach Volume עם הנתיב /data.
+        </p>
+      )}
       {route.name === 'home' && <Home />}
       {route.name === 'books' && <MyBooks />}
       {/* key: a different project gets a fresh editor; switching steps keeps the same one. */}

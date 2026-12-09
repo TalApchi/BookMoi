@@ -8,7 +8,7 @@ export const STYLE =
   "Classic children's picture-book illustration: soft watercolor and gouache, gentle pencil linework, warm natural palette, " +
   'cozy and friendly, suitable for ages 2-6. No text, letters or numbers anywhere in the image.'
 
-const KIND_EN: Record<string, string> = { child: 'child', adult: 'adult', pet: 'pet', fictional: 'character' }
+const KIND_EN: Record<string, string> = { child: 'child', adult: 'adult', pet: 'pet', fictional: 'toy or imaginary character' }
 export const kindEn = (c: ServerCharacter) => KIND_EN[c.kind ?? 'child'] ?? 'character'
 
 export function portraitGridPrompt(c: ServerCharacter, photoCount: number): string {
@@ -64,21 +64,54 @@ export function storySystem(book: ServerBook): string {
   )
 }
 
-export function ideasPrompt(book: ServerBook): string {
+// ---------------- variety ----------------
+
+const PLACES = [
+  'a seaside town with a lighthouse and tide pools', 'a busy outdoor market', 'a snowy mountain cabin', 'a desert with dunes and a camel caravan',
+  'a botanical garden with giant leaves', 'a train journey through hills and tunnels', 'a fruit orchard during harvest', 'a city rooftop garden',
+  'a forest with a stream and stepping stones', 'a children\'s museum with dinosaur skeletons', 'a farm with a red barn', 'a sailboat on a calm lake',
+  'a library with secret reading nooks', 'a hot-air balloon festival', 'a neighborhood bakery before dawn', 'a starry campsite',
+  'an old port with fishing boats', 'a sunflower field', 'a carnival with a carousel', 'a cave with glowing crystals',
+  'grandma\'s kitchen and backyard', 'an Israeli kibbutz with a pecan grove', 'Jerusalem stone alleys', 'a Tel Aviv beach promenade',
+]
+const SEASONS = ['spring blossoms', 'a hot summer day', 'golden autumn leaves', 'a rainy winter day', 'the first warm day after winter']
+const TIMES = ['early morning light', 'a bright midday', 'late afternoon golden light', 'sunset', 'a cozy evening with lamps']
+
+/** A fresh setting for each book, avoiding ones already used for the same heroes. */
+export function pickWorld(avoid: string[]): string {
+  const free = PLACES.filter((p) => !avoid.some((a) => a.includes(p)))
+  const pool = free.length ? free : PLACES
+  const r = (a: string[]) => a[Math.floor(Math.random() * a.length)]
+  return `${r(pool)}, ${r(SEASONS)}, ${r(TIMES)}`
+}
+
+function worldLine(book: ServerBook, earlier: string[]): string {
+  return (
+    `Setting suggestion for this book (use it unless the parent's idea clearly sets another place): ${book.world}. ` +
+    `Travel through at least 3 clearly different spots within or around it. ` +
+    (earlier.length ? `Earlier books about these same characters were: ${earlier.join(' | ')}. Do not repeat their settings, situations or jokes. ` : '')
+  )
+}
+
+export function ideasPrompt(book: ServerBook, earlier: string[] = []): string {
   return (
     `Characters:\n${castForStory(book)}\n\nThe parent's idea (Hebrew, may be one sentence or a detailed outline):\n"""${book.idea}"""\n` +
     (book.theme ? `Theme or message: ${book.theme}\n` : '') +
+    worldLine(book, earlier) +
     `\nPropose 3 clearly different story directions that all respect the parent's idea. For each: a short Hebrew title and a 2-3 sentence Hebrew summary ` +
     `(plain text, no niqqud) a parent can read in seconds.`
   )
 }
 
-export function storyPrompt(book: ServerBook, pages: number, direction: string, notes: string): string {
+export function storyPrompt(book: ServerBook, pages: number, direction: string, notes: string, earlier: string[] = []): string {
   return (
     `Characters:\n${castForStory(book)}\n\nThe parent's idea:\n"""${book.idea}"""\n` +
     (book.theme ? `Theme or message: ${book.theme}\n` : '') +
     (direction ? `Chosen story direction: ${direction}\n` : '') +
     (notes ? `Extra wishes from the parent: ${notes}\n` : '') +
+    worldLine(book, earlier) +
+    `\nEvery page must happen in a different location or a clearly different part of the setting, with a different action and camera angle ` +
+    `(close-up, wide view, from above, from behind); never two pages that look alike. ` +
     `\nWrite the complete book: a title and exactly ${pages} pages of story text. Also describe the front cover scene ` +
     `(all main characters together, the upper third calm and simple because the title is printed there), and each character's default outfit in English.`
   )
@@ -127,6 +160,11 @@ export function pagePrompt(
     `CAST: exactly ${cast.length === 1 ? 'one main character' : `${cast.length} main characters`}: ${who}. ` +
     (extras ? `Also visible: ${extras}. No other people or animals.` : 'NO other people or animals anywhere (no extra pets, no background people).') +
     ` ${legend} Scene: ${page.scene} ` +
+    `Draw every character in a pose, angle and action that fits THIS scene (turned, moving, from the side or back when natural); ` +
+    `never copy the pose or framing of a reference image. ` +
+    (cast.some((c) => c.kind === 'fictional')
+      ? `Toys and imaginary characters are alive in this story: they move, bend, gesture and show feelings like a character, while keeping their exact colors, shape and markings. `
+      : '') +
     (isCover ? 'Keep the upper third of the image calm and simple (sky or plain wall) for the printed title. ' : '') +
     `Identity must match the references exactly regardless of lighting, pose or expression: never change face shape, hair color or length, ` +
     `skin tone, or an animal's coat and nose color. ${STYLE}`
