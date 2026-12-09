@@ -24,6 +24,13 @@ import { config } from './config.ts'
 import * as pipeline from './pipeline.ts'
 import { createBook, getBook, listBooks, nextOrderNumber, NotFound, readImage, saveImage, updateBook } from './store.ts'
 
+// One bad request or background job must never take the whole site down: log it loudly and keep serving.
+process.on('uncaughtException', (e) => console.error('CRASH GUARD uncaughtException:', e))
+process.on('unhandledRejection', (e) => console.error('CRASH GUARD unhandledRejection:', e))
+// Less memory per image on a small server.
+sharp.cache(false)
+sharp.concurrency(2)
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist')
 
@@ -459,7 +466,7 @@ app.get('*', async (c) => {
 })
 
 await fs.mkdir(config.dataDir, { recursive: true })
-await pipeline.recoverInterrupted()
+await pipeline.recoverInterrupted().catch((e) => console.error('could not recover interrupted work:', e))
 serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(
     `BookMoi on http://localhost:${config.port}  mode=${config.mode}  text=${textProvider()}  data=${config.dataDir}` +
