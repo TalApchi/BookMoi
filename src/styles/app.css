@@ -631,7 +631,7 @@ input.sr-only:disabled + label {
   rotate: 6deg;
 }
 .empty-photo-a::after {
-  background-image: url('/samples/noa-photo.svg');
+  background-image: url('/samples/kid-photo.jpg');
 }
 .empty-photo-b {
   inline-size: 40%;
@@ -641,7 +641,7 @@ input.sr-only:disabled + label {
   rotate: -8deg;
 }
 .empty-photo-b::after {
-  background-image: url('/samples/shoko-photo.svg');
+  background-image: url('/samples/dog-photo.jpg');
 }
 .empty-copy {
   display: grid;

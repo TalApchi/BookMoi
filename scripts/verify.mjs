@@ -89,7 +89,7 @@ await page.keyboard.press('ArrowLeft')
 await page.keyboard.press('ArrowLeft')
 const split = await slider.inputValue()
 check('home: compare slider moves with keyboard', split !== '50', `value=${split}`)
-check('home: sample art labelled as example', await page.getByText('תמונה ואיור לדוגמה').isVisible())
+check('home: sample art labelled as example', await page.getByText(/ילדה בדויה/).isVisible())
 await page.screenshot({ path: `${SHOTS}/00-home-desktop.png`, fullPage: true })
 
 // 1. Empty state

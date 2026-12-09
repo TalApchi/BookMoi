@@ -226,7 +226,7 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
               type="text"
               autoComplete="off"
               value={character.name}
-              placeholder={isLead ? 'למשל: נועה' : 'למשל: שוקו'}
+              placeholder={isLead ? 'למשל: מיקה' : 'למשל: שוקו'}
               onChange={(e) => set({ name: e.target.value })}
             />
           </div>
