@@ -14,7 +14,7 @@ export function AppHeader({ route, me }: { route: Route; me: Me | null }) {
       </a>
       <a className="brand" href={paths.home()} aria-label="BookMoi, לדף הבית" dir="ltr">
         <svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true">
-          <rect x="3" y="5" width="28" height="24" rx="6" fill="#5B3B2A" stroke="#2E2A26" strokeWidth="3" />
+          <rect x="3" y="5" width="28" height="24" rx="6" fill="#C8A27A" stroke="#2E2A26" strokeWidth="3" />
           <path d="M17 5v24" stroke="#2E2A26" strokeWidth="3" />
         </svg>
         BookMoi

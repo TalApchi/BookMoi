@@ -34,7 +34,7 @@ p {
   margin: 0;
 }
 a {
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
 }
 img {
   max-width: 100%;

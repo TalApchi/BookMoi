@@ -1,6 +1,6 @@
 /*
  * DESIGN TOKENS: the approved combined direction (Tal, 9.12.2026).
- * "Sketchbook": drawing paper, graphite, cocoa, with apricot and water-teal.
+ * "Sketchbook": drawing paper, graphite, beige-brown, with apricot and water-teal.
  * No red, no blue. Spec: /mnt/project-files/design/visual-direction.md
  */
 :root {
@@ -17,8 +17,9 @@
   --color-ink-faint: #6a6157;
 
   /* Brand */
-  --color-accent: #5b3b2a; /* קקאו: buttons, links, selected */
-  --color-accent-ink: #fffdf7;
+  --color-accent: #c8a27a; /* בז'-חום (Tal, 9.12.2026): button fills, selected fills */
+  --color-accent-ink: #2e2a26; /* dark ink on beige: 6:1 */
+  --color-accent-strong: #7a5838; /* links, text, borders, focus: 5.5:1 on paper */
   --color-accent-soft: #f6ebdd;
   --color-apricot: #efa25b; /* משמש: warm highlight, current step */
   --color-teal: #7fb8ae; /* טורקיז מים: done / approved */
@@ -34,9 +35,11 @@
   --color-warning-soft: #f8e6cc;
   --color-warning-ink: #6b4310;
 
-  /* Type: handwriting for headings/buttons/notes, David Libre for reading */
+  /* Type (Tal, 9.12.2026): one handwriting font for the whole site; round print letters inside the book,
+     because children 2-6 learn print letters and niqqud must stay clear. */
   --font-hand: 'Playpen Sans Hebrew', 'Segoe Print', 'Comic Sans MS', sans-serif;
-  --font-body: 'David Libre', 'David', 'Times New Roman', serif;
+  --font-body: var(--font-hand);
+  --font-book: 'Fredoka', 'Rubik', 'Arial Hebrew', sans-serif;
   --text-xs: 0.875rem;
   --text-sm: 1rem;
   --text-md: 1.125rem;
@@ -62,5 +65,5 @@
   --shadow-lift: 0 20px 40px -20px rgba(46, 42, 38, 0.4);
 
   --content-width: 76rem;
-  --focus-ring: 0 0 0 3px var(--color-page), 0 0 0 5px var(--color-accent);
+  --focus-ring: 0 0 0 3px var(--color-page), 0 0 0 5px var(--color-accent-strong);
 }

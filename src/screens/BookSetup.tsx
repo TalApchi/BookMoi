@@ -35,7 +35,7 @@ export function BookSetup({ editor }: { editor: ProjectEditor }) {
           <div className="field">
             <label htmlFor="idea">רעיון לסיפור</label>
             <p className="field-hint" id="idea-hint">
-              למשל: "נועה והכלב שלה בוטן מחפשים את הירח שנעלם". אפשר גם רשימת אירועים או תיאור מפורט.
+              למשל: "מיקה והכלב שלה בוטן מחפשים את הירח שנעלם". אפשר גם רשימת אירועים או תיאור מפורט.
             </p>
             <textarea
               id="idea"

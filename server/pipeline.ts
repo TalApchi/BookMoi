@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import type { CostLog, Job, JudgeResult, ServerBook, ServerCharacter, ServerPage, StoryIdea } from '../src/shared/api.ts'
+import { isPaid } from '../src/shared/api.ts'
 import { describeCharacter, generateImage, judgePage, textJson, type Img } from './ai.ts'
 import { config } from './config.ts'
 import * as P from './prompts.ts'
@@ -278,7 +279,7 @@ export function startStory(bookId: string, direction: string, notes: string): Pr
     bookId,
     'story',
     'כותבים את הסיפור',
-    config.bookPages + 2,
+    config.previewPages + 3,
     async (progress) => {
       const book = await getBook(bookId)
       const meter = emptyMeter()
@@ -320,9 +321,14 @@ export function startStory(bookId: string, direction: string, notes: string): Pr
         b.stage = 'illustrating'
         addCosts(b, meter)
       })
-      await progress(1, 'מציירים את העמודים')
       const fresh = await getBook(bookId)
-      await illustrate(bookId, [fresh.cover!.id, ...fresh.pages.map((p) => p.id)], (n) => progress(1 + n))
+      // Before payment only the cover and the first pages are drawn; the rest waits for the order.
+      const pages = isPaid(fresh) ? fresh.pages : fresh.pages.slice(0, config.previewPages)
+      await updateBook(bookId, (b) => {
+        if (b.job) b.job.total = pages.length + 2
+      })
+      await progress(1, 'מציירים את הכריכה ואת העמודים הראשונים')
+      await illustrate(bookId, [fresh.cover!.id, ...pages.map((p) => p.id)], (n) => progress(1 + n))
       await updateBook(bookId, (b) => {
         if (b.stage === 'illustrating') b.stage = 'review'
       })

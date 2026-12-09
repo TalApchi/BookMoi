@@ -13,16 +13,26 @@ import sharp from 'sharp'
 import {
   DEMO_PRICES,
   orderTotal,
+  isPaid,
+  PREVIEW_REDRAWS,
   type OrderStatus,
   type ServerBook,
   type ServerCharacter,
   type Shipping,
 } from '../src/shared/api.ts'
 import { textProvider } from './ai.ts'
+import { watermark } from './watermark.ts'
 import { pickWorld } from './prompts.ts'
 import { config } from './config.ts'
 import * as pipeline from './pipeline.ts'
 import { createBook, getBook, listBooks, nextOrderNumber, NotFound, readImage, saveImage, updateBook } from './store.ts'
+
+// One bad request or background job must never take the whole site down: log it loudly and keep serving.
+process.on('uncaughtException', (e) => console.error('CRASH GUARD uncaughtException:', e))
+process.on('unhandledRejection', (e) => console.error('CRASH GUARD unhandledRejection:', e))
+// Less memory per image on a small server.
+sharp.cache(false)
+sharp.concurrency(2)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist')
@@ -115,9 +125,15 @@ const bad = (msg: string): never => {
   throw new BadRequest(msg)
 }
 
-/** Customers may not change a book once it is ordered (unless Tal sent it back). */
+/** Customers may change a book before paying, after paying until they send it to print, and when Tal sends it back. */
 function assertEditable(book: ServerBook) {
-  if (book.order && book.order.status !== 'returned-to-customer') bad('הספר כבר הוזמן ולא ניתן לשנות אותו')
+  if (book.order && book.order.status !== 'paid-editing' && book.order.status !== 'returned-to-customer')
+    bad('הספר כבר נשלח להדפסה ולא ניתן לשנות אותו')
+}
+
+/** Images of the book's pages and cover (not the character portraits, which the parent must judge up close). */
+function isPageImage(b: ServerBook, imageId: string) {
+  return [b.cover, ...b.pages].some((p) => p && (p.illustration.imageId === imageId || p.illustration.attempts.some((a) => a.imageId === imageId)))
 }
 
 const book = (c: Context<Env>) => getBook(c.req.param('id')!)
@@ -243,11 +259,19 @@ app.get('/api/books', async (c) =>
 app.get('/api/books/:id', async (c) => c.json(await book(c)))
 
 app.get('/api/books/:id/images/:imageId', async (c) => {
-  const data = await readImage(c.req.param('id'), c.req.param('imageId'))
-  return c.body(new Uint8Array(data), 200, {
-    'Content-Type': c.req.param('imageId').endsWith('.png') ? 'image/png' : 'image/jpeg',
-    'Cache-Control': 'private, max-age=31536000, immutable',
-  })
+  const imageId = c.req.param('imageId')
+  const b = await book(c)
+  // Before payment the parent gets a smaller, marked preview of the pages. The customer screens show the same to Tal;
+  // the admin screens ask for the original.
+  const original = c.req.query('original') === '1' && c.get('role') === 'admin'
+  const marked = !isPaid(b) && !original && isPageImage(b, imageId)
+  // Same address before and after payment, so the browser asks again each time and gets "not changed" cheaply.
+  const etag = `"${imageId}-${marked ? 'preview' : 'full'}"`
+  const headers = { 'Cache-Control': 'private, no-cache', ETag: etag }
+  if (c.req.header('If-None-Match') === etag) return c.body(null, 304, headers)
+  const data = await readImage(b.id, imageId)
+  if (marked) return c.body(new Uint8Array(await watermark(data)), 200, { ...headers, 'Content-Type': 'image/jpeg' })
+  return c.body(new Uint8Array(data), 200, { ...headers, 'Content-Type': imageId.endsWith('.png') ? 'image/png' : 'image/jpeg' })
 })
 
 app.post('/api/books/:id/characters/:cid/redo', async (c) => {
@@ -293,8 +317,17 @@ app.post('/api/books/:id/pages/:pid/redraw', async (c) => {
   const b = await book(c)
   assertEditable(b)
   if (b.stage !== 'review') bad('אפשר לצייר מחדש אחרי שהספר מוכן')
+  const page = [b.cover, ...b.pages].find((p) => p?.id === c.req.param('pid'))
+  if (!page) throw new NotFound()
+  if (!isPaid(b)) {
+    if (page.illustration.status === 'pending' && !page.illustration.imageId) bad('העמוד הזה יצויר אחרי ההזמנה')
+    if ((b.previewRedraws ?? 0) >= PREVIEW_REDRAWS) bad('נגמרו הציורים החוזרים של התצוגה המקדימה. אחרי ההזמנה אפשר לבקש עוד.')
+    await updateBook(b.id, (x) => {
+      x.previewRedraws = (x.previewRedraws ?? 0) + 1
+    })
+  }
   const { note = '' } = await c.req.json<{ note?: string }>().catch(() => ({} as Record<string, never>))
-  return c.json(await pipeline.startIllustrate(b.id, [c.req.param('pid')], note.slice(0, 500)))
+  return c.json(await pipeline.startIllustrate(b.id, [page.id], note.slice(0, 500)))
 })
 
 app.post('/api/books/:id/pages/:pid/choose', async (c) => {
@@ -317,7 +350,10 @@ app.post('/api/books/:id/retry', async (c) => {
     })
     return c.json(await pipeline.startStory(b.id, '', ''))
   }
-  const missing = [b.cover, ...b.pages].filter((p) => p && p.illustration.status !== 'ready').map((p) => p!.id)
+  // Before payment only the pages of the free taste are retried.
+  const missing = [b.cover, ...b.pages]
+    .filter((p) => p && p.illustration.status !== 'ready' && (isPaid(b) || p.illustration.status !== 'pending'))
+    .map((p) => p!.id)
   if (missing.length) {
     const started = await pipeline.startIllustrate(b.id, missing, '')
     if (b.stage === 'illustrating') await updateBook(b.id, (x) => void (x.stage = 'review'))
@@ -331,34 +367,50 @@ app.post('/api/books/:id/retry', async (c) => {
 
 app.post('/api/books/:id/order', async (c) => {
   const b = await book(c)
-  if (b.order && b.order.status !== 'returned-to-customer') bad('הספר כבר הוזמן')
+  if (b.order) bad('הספר כבר שולם')
   if (b.stage !== 'review') bad('הספר עוד לא מוכן להזמנה')
   if (pipeline.isRunning(b.id)) bad('עוד עובדים על הספר. רגע אחד.')
-  if ([b.cover, ...b.pages].some((p) => !p || p.illustration.status !== 'ready')) bad('יש עמודים בלי איור')
   const { shipping, copies } = await c.req.json<{ shipping: Shipping; copies: number }>()
   const s = Object.fromEntries(
     ['fullName', 'phone', 'email', 'street', 'city', 'zip', 'notes'].map((k) => [k, String(shipping?.[k as keyof Shipping] ?? '').trim().slice(0, 200)]),
   ) as unknown as Shipping
   if (!s.fullName || !s.phone || !s.street || !s.city) bad('חסרים פרטי משלוח')
   const n = Math.min(5, Math.max(1, Math.floor(Number(copies) || 1)))
-  const number = b.order?.number ?? (await nextOrderNumber())
+  const number = await nextOrderNumber()
+  const now = new Date().toISOString()
+  const paid = await updateBook(b.id, (x) => {
+    x.order = {
+      number,
+      placedAt: now,
+      shipping: s,
+      copies: n,
+      unitPrice: DEMO_PRICES.unit,
+      shippingPrice: DEMO_PRICES.shipping,
+      total: orderTotal(n),
+      payment: 'demo-no-charge',
+      status: 'paid-editing',
+      adminNote: '',
+      history: [{ at: now, status: 'paid-editing', note: 'התשלום התקבל (דמו, בלי חיוב). מציירים את שאר העמודים.' }],
+    }
+  })
+  // Paid: now draw every page that waited for the order.
+  const rest = [paid.cover, ...paid.pages].filter((p) => p && p.illustration.status !== 'ready').map((p) => p!.id)
+  return c.json(rest.length ? await pipeline.startIllustrate(b.id, rest, '') : paid)
+})
+
+/** The parent is happy with every page: send the book to Tal's check before print. */
+app.post('/api/books/:id/submit', async (c) => {
+  const b = await book(c)
+  if (!b.order) bad('קודם מזמינים')
+  if (b.order!.status !== 'paid-editing' && b.order!.status !== 'returned-to-customer') bad('הספר כבר נשלח')
+  if (pipeline.isRunning(b.id)) bad('עוד עובדים על הספר. רגע אחד.')
+  if ([b.cover, ...b.pages].some((p) => !p || p.illustration.status !== 'ready')) bad('יש עמודים בלי איור')
   const now = new Date().toISOString()
   return c.json(
     await updateBook(b.id, (x) => {
       x.stage = 'ordered'
-      x.order = {
-        number,
-        placedAt: now,
-        shipping: s,
-        copies: n,
-        unitPrice: DEMO_PRICES.unit,
-        shippingPrice: DEMO_PRICES.shipping,
-        total: orderTotal(n),
-        payment: 'demo-no-charge',
-        status: 'awaiting-review',
-        adminNote: '',
-        history: [...(x.order?.history ?? []), { at: now, status: 'awaiting-review', note: 'ההזמנה התקבלה' }],
-      }
+      x.order!.status = 'awaiting-review'
+      x.order!.history.push({ at: now, status: 'awaiting-review', note: 'ההורה אישר את הספר. ממתין לבדיקה לפני הדפסה.' })
     }),
   )
 })
@@ -383,7 +435,7 @@ app.post('/api/admin/books/:id/pages/:pid/review', async (c) => {
   )
 })
 
-const ORDER_STATUSES: OrderStatus[] = ['awaiting-review', 'approved-for-print', 'printing', 'shipped', 'returned-to-customer']
+const ORDER_STATUSES: OrderStatus[] = ['paid-editing', 'awaiting-review', 'approved-for-print', 'printing', 'shipped', 'returned-to-customer']
 
 app.post('/api/admin/books/:id/order', async (c) => {
   const { status, note = '' } = await c.req.json<{ status: OrderStatus; note?: string }>()
@@ -459,7 +511,7 @@ app.get('*', async (c) => {
 })
 
 await fs.mkdir(config.dataDir, { recursive: true })
-await pipeline.recoverInterrupted()
+await pipeline.recoverInterrupted().catch((e) => console.error('could not recover interrupted work:', e))
 serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(
     `BookMoi on http://localhost:${config.port}  mode=${config.mode}  text=${textProvider()}  data=${config.dataDir}` +

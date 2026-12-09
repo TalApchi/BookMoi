@@ -99,7 +99,11 @@ export interface Job {
   error: string | null
 }
 
-export type OrderStatus = 'awaiting-review' | 'approved-for-print' | 'printing' | 'shipped' | 'returned-to-customer'
+/**
+ * 'paid-editing': paid, the rest of the pages are drawn and the parent may still edit.
+ * 'awaiting-review': the parent sent the book to print, Tal checks it.
+ */
+export type OrderStatus = 'paid-editing' | 'awaiting-review' | 'approved-for-print' | 'printing' | 'shipped' | 'returned-to-customer'
 
 export interface Shipping {
   fullName: string
@@ -158,8 +162,19 @@ export interface ServerBook {
   pages: ServerPage[]
   job: Job | null
   order: Order | null
+  /** Redraws the parent asked for before paying (capped, they cost real money). */
+  previewRedraws?: number
   costs: CostLog
 }
+
+/** Free redraws before payment. */
+export const PREVIEW_REDRAWS = 3
+
+/** Paid: the whole book may be drawn and the images are served clean. */
+export const isPaid = (b: { order: Order | null }) => b.order !== null
+
+/** A page that waits for payment before it is drawn. */
+export const isLocked = (b: ServerBook, p: ServerPage) => !isPaid(b) && p.illustration.status === 'pending' && !p.illustration.imageId
 
 export type PageEditMode = 'preserve-rest' | 'revise-rest'
 

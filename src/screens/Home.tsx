@@ -49,9 +49,9 @@ export function Home() {
           <div className="pasted pasted-hero">
             <span className="tape tape-hero" aria-hidden="true" />
             <CompareSlider
-              photoSrc={`${SAMPLE}/noa-photo.svg`}
+              photoSrc={`${SAMPLE}/kid-photo.jpg`}
               photoAlt="תמונה לדוגמה של ילדה"
-              artSrc={`${SAMPLE}/noa-illustration.svg`}
+              artSrc={`${SAMPLE}/kid-art.jpg`}
               artAlt="איור לדוגמה של אותה ילדה"
               photoLabel="התמונה שלכם"
               artLabel="ובספר"
@@ -60,7 +60,7 @@ export function Home() {
           <span className="hand-note hand-note-hero" aria-hidden="true">
             החליקו להשוואה
           </span>
-          <p className="sample-label">תמונה ואיור לדוגמה</p>
+          <p className="sample-label">ילדה בדויה: התמונה והאיור נוצרו במערכת שלנו</p>
         </div>
       </section>
 
@@ -78,17 +78,17 @@ export function Home() {
         <div className="home-approve-art" aria-label="דוגמה: תמונה ואיור של ילדה ושל כלב">
           <div className="pasted pasted-a">
             <span className="tape" aria-hidden="true" />
-            <img src={`${SAMPLE}/noa-photo.svg`} alt="תמונה לדוגמה של נועה" />
+            <img src={`${SAMPLE}/kid-photo.jpg`} alt="תמונה לדוגמה של ילדה" />
           </div>
           <div className="wash wash-apricot">
-            <img src={`${SAMPLE}/noa-illustration.svg`} alt="איור לדוגמה של נועה" />
+            <img src={`${SAMPLE}/kid-art.jpg`} alt="האיור שלה בספר" />
           </div>
           <div className="pasted pasted-b">
             <span className="tape" aria-hidden="true" />
-            <img src={`${SAMPLE}/shoko-photo.svg`} alt="תמונה לדוגמה של הכלב שוקו" />
+            <img src={`${SAMPLE}/dog-photo.jpg`} alt="תמונה לדוגמה של הכלב שוקו" />
           </div>
           <div className="wash wash-teal">
-            <img src={`${SAMPLE}/shoko-illustration.svg`} alt="איור לדוגמה של שוקו" />
+            <img src={`${SAMPLE}/dog-art.jpg`} alt="איור לדוגמה של שוקו" />
           </div>
           <span className="hand-note hand-note-ok" aria-hidden="true">
             אושר ✓
@@ -119,12 +119,12 @@ export function Home() {
         </h2>
         <div className="spread">
           <div className="spread-text" lang="he">
-            <p>בַּלַּיְלָה, כְּשֶׁכֻּלָּם יָשְׁנוּ, נָפַל כּוֹכָב קָטָן לַגִּנָּה שֶׁל נוֹעָה.</p>
+            <p>בַּלַּיְלָה, כְּשֶׁכֻּלָּם יָשְׁנוּ, נָפַל כּוֹכָב קָטָן לַגִּנָּה שֶׁל מִיקָה.</p>
             <p>שׁוֹקוֹ נָבַח פַּעַם אַחַת, בְּשֶׁקֶט, כְּדֵי לֹא לְהָעִיר אֶת אַבָּא.</p>
           </div>
-          <img src={`${SAMPLE}/sample-spread.svg`} alt="איור לדוגמה: נועה והכלב שוקו מוצאים כוכב בגינה בלילה" />
+          <img src={`${SAMPLE}/spread.jpg`} alt="איור לדוגמה: ילדה וכלב מוצאים כוכב קטן בגינה בלילה" />
         </div>
-        <p className="sample-label">עמוד לדוגמה מתוך "נועה והכוכב שנפל לגינה". האיור והטקסט הם דוגמה בלבד.</p>
+        <p className="sample-label">עמוד לדוגמה מתוך "מיקה והכוכב שנפל לגינה". הילדה והכלב בדויים, והאיור נוצר במערכת שלנו בדיוק כמו בספר אמיתי.</p>
       </section>
 
       <section className="home-cta" aria-labelledby="cta-title">

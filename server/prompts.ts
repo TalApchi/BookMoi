@@ -47,11 +47,30 @@ export function castForStory(book: ServerBook): string {
     .join('\n')
 }
 
+/**
+ * What makes a picture book work when read aloud (craft notes distilled from
+ * picture-book writing guides and well-loved Hebrew books for ages 2-6).
+ */
+const CRAFT =
+  `CRAFT RULES (a real bookshop-quality picture book, not a list of events):\n` +
+  `- Structure across the spreads: open with the hero in their world and a clear wish or problem in the first 1-2 spreads; ` +
+  `then THREE attempts or episodes that build (rule of three), each funnier, bigger or more surprising than the last; ` +
+  `a peak moment where it looks like it won't work; the hero solves it by their OWN idea or kindness (never an adult who fixes it); ` +
+  `a warm ending that calls back to the opening with a small twist or joke.\n` +
+  `- A short refrain (2-5 words) that returns 3-4 times and that a child can shout along. Sounds and onomatopoeia (בּוּם! שְׁפְּלָאשׁ!) where they fit.\n` +
+  `- Page turns: end most spreads with a small hook (a question, "ואז...", a surprise waiting) so the child wants to turn the page.\n` +
+  `- Show, don't preach: the theme is felt through what happens, never stated as a moral.\n` +
+  `- Concrete, sensory, specific details from the parent's idea and the characters' real quirks (a pet's habit, a toy's look). ` +
+  `Supporting characters have personality and do things, not just tag along.\n` +
+  `- Humor kids get: silly surprises, a character misunderstanding something, an animal doing a human thing.\n` +
+  `- Read-aloud rhythm: short lines, varied sentence length, words that are fun to say. Light rhyme only if it sounds natural; never force a rhyme.\n` +
+  `- Every spread is a different visual moment (new place, action or emotion) so the illustrations never repeat.\n`
+
 export function storySystem(book: ServerBook): string {
   return (
     `You are an award-winning Israeli children's author writing an original personalized picture book in Hebrew for a ${book.readerAge}-year-old. ` +
     `Write natural, warm, modern Israeli Hebrew (not translated-sounding), age-appropriate, kind, never scary beyond a gentle moment of tension, ` +
-    `with a comforting ending. ${AGE_GUIDE[book.readerAge] ?? AGE_GUIDE[4]}. ` +
+    `with a comforting ending. ${AGE_GUIDE[book.readerAge] ?? AGE_GUIDE[4]}.\n${CRAFT}` +
     `Use each character's correct grammatical gender everywhere. ` +
     (book.vocalized
       ? `For every Hebrew text also give a fully vocalized version (ניקוד מלא, as printed in Israeli picture books): every letter that takes a vowel gets its niqqud, ` +
@@ -98,7 +117,8 @@ export function ideasPrompt(book: ServerBook, earlier: string[] = []): string {
     `Characters:\n${castForStory(book)}\n\nThe parent's idea (Hebrew, may be one sentence or a detailed outline):\n"""${book.idea}"""\n` +
     (book.theme ? `Theme or message: ${book.theme}\n` : '') +
     worldLine(book, earlier) +
-    `\nPropose 3 clearly different story directions that all respect the parent's idea. For each: a short Hebrew title and a 2-3 sentence Hebrew summary ` +
+    `\nPropose 3 clearly different story directions that all respect the parent's idea: e.g. one funny, one adventurous, one cozy. ` +
+    `Each needs a clear wish or problem and a satisfying twist. For each: a catchy Hebrew title and a 2-3 sentence Hebrew summary ` +
     `(plain text, no niqqud) a parent can read in seconds.`
   )
 }
@@ -112,7 +132,8 @@ export function storyPrompt(book: ServerBook, pages: number, direction: string, 
     worldLine(book, earlier) +
     `\nEvery page must happen in a different location or a clearly different part of the setting, with a different action and camera angle ` +
     `(close-up, wide view, from above, from behind); never two pages that look alike. ` +
-    `\nWrite the complete book: a title and exactly ${pages} pages of story text. Also describe the front cover scene ` +
+    `\nFirst write a short private plan in "outline" (English: the wish, the three attempts, the peak, the hero's own solution, the callback ending, the refrain). ` +
+    `Then write the complete book following it: a catchy title and exactly ${pages} spreads ("pages") of story text. Also describe the front cover scene ` +
     `(all main characters together, the upper third calm and simple because the title is printed there), and each character's default outfit in English.`
   )
 }
@@ -192,6 +213,7 @@ const pageItem = obj({
 })
 
 export const storySchema = obj({
+  outline: str,
   title: str,
   title_niqqud: str,
   outfits: { type: 'array', items: obj({ character: str, outfit_en: str }) },
@@ -209,6 +231,7 @@ export const reviseSchema = obj({
 })
 
 export interface StoryOut {
+  outline?: string
   title: string
   title_niqqud: string
   outfits: { character: string; outfit_en: string }[]

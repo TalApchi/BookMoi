@@ -26,8 +26,10 @@ export const config = {
   /** Story text: Claude when ANTHROPIC_API_KEY is set, otherwise this Gemini model. */
   claudeModel: env.CLAUDE_MODEL || 'claude-opus-5-5',
   geminiTextModel: env.TEXT_MODEL || 'gemini-3.1-pro-preview',
-  /** Story pages, not counting the cover. Real books are longer; kept short for the demo to save money. */
-  bookPages: num(env.BOOK_PAGES, 8),
+  /** Story spreads (text page + picture page), not counting the cover. 12 spreads = a typical 24-32 page picture book. */
+  bookPages: num(env.BOOK_PAGES, 12),
+  /** Story pages drawn before payment (plus the cover): the free taste. */
+  previewPages: num(env.PREVIEW_PAGES, 2),
   /** How many times a page may be redrawn when the judge rejects it. */
   maxTries: num(env.MAX_TRIES, 3),
   /** Lowest judge score (1-10) a character may get for the page to pass. */

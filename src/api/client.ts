@@ -46,7 +46,9 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 
 export const post = <T = ServerBook>(path: string, json: unknown = {}) => api<T>(path, { json })
 
-export const bookImage = (bookId: string, imageId: string) => `api/books/${bookId}/images/${imageId}`
+/** `original`: the admin screens ask for the unmarked image (the customer screens show what a parent sees, even to Tal). */
+export const bookImage = (bookId: string, imageId: string, original = false) =>
+  `api/books/${bookId}/images/${imageId}${original ? '?original=1' : ''}`
 
 const busy = (b: ServerBook) =>
   b.job?.status === 'running' ||

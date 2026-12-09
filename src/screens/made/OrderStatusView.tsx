@@ -3,6 +3,7 @@ import { paths } from '../../routing/router'
 import { BookImage } from './common'
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  'paid-editing': 'שולם, מחכה לאישור הסופי שלכם',
   'awaiting-review': 'בבדיקה אנושית',
   'approved-for-print': 'אושר להדפסה',
   printing: 'בהדפסה',
@@ -10,7 +11,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   'returned-to-customer': 'הוחזר אליכם לתיקון',
 }
 
-const TIMELINE: OrderStatus[] = ['awaiting-review', 'approved-for-print', 'printing', 'shipped']
+const TIMELINE: OrderStatus[] = ['paid-editing', 'awaiting-review', 'approved-for-print', 'printing', 'shipped']
 
 /** After ordering: confirmation, where the order stands, and what happens next. */
 export function OrderStatusView({ book }: { book: ServerBook }) {
@@ -29,7 +30,15 @@ export function OrderStatusView({ book }: { book: ServerBook }) {
       </header>
       <div className="status-layout">
         <ol className="timeline" aria-label="מצב ההזמנה">
-          {order.status === 'returned-to-customer' ? (
+          {order.status === 'paid-editing' ? (
+            <li className="is-current">
+              <strong>{ORDER_STATUS_LABELS[order.status]}</strong>
+              <p>מציירים את כל העמודים. עברו על הספר, תקנו מה שצריך, ושלחו להדפסה כשהכל מושלם.</p>
+              <a className="btn btn-primary btn-sm" href={paths.made(book.id, 'book')}>
+                לספר
+              </a>
+            </li>
+          ) : order.status === 'returned-to-customer' ? (
             <li className="is-current">
               <strong>{ORDER_STATUS_LABELS[order.status]}</strong>
               {order.adminNote && <p>{order.adminNote}</p>}
