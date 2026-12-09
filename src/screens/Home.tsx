@@ -2,7 +2,8 @@ import { useCreateBook } from '../hooks/useCreateBook'
 import { CompareSlider } from '../ui/CompareSlider'
 import { StorageNotice } from '../ui/Notice'
 
-const SAMPLE = '/samples'
+// Relative to the site's base, so it works on any host or sub-path.
+const SAMPLE = `${import.meta.env.BASE_URL}samples`
 
 const STEPS = [
   { title: 'מעלים תמונות', text: 'של הילד, הכלב, סבתא, או כל מי שצריך להיות בסיפור.' },
