@@ -29,7 +29,7 @@ export function sectionOpen(book: ServerBook, section: MadeSection): boolean {
     case 'book':
       return reached(book, 'review')
     case 'order':
-      return book.stage === 'review'
+      return book.stage === 'review' && book.order === null
     case 'status':
       return book.order !== null
   }

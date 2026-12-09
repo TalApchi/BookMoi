@@ -7,7 +7,7 @@
  * view i is the spread of story page i.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { ServerBook, ServerPage } from '../../shared/api'
+import { isLocked, type ServerBook, type ServerPage } from '../../shared/api'
 import { BookImage } from './common'
 
 const FLIP_MS = 750
@@ -124,16 +124,18 @@ export function BookViewer({
       <ol className="bv-thumbs" aria-label="מעבר לעמוד">
         {[0, ...book.pages.map((p) => p.number)].map((n) => {
           const p = n === 0 ? book.cover : book.pages[n - 1]
+          const locked = !!p && isLocked(book, p)
+          const outdated = !locked && p?.illustration.outdated
           return (
             <li key={n}>
               <button
                 type="button"
-                className={`bv-thumb ${n === view ? 'is-current' : ''} ${p?.illustration.outdated ? 'is-outdated' : ''}`}
+                className={`bv-thumb ${n === view ? 'is-current' : ''} ${outdated ? 'is-outdated' : ''} ${locked ? 'is-locked' : ''}`}
                 aria-current={n === view ? 'page' : undefined}
-                aria-label={n === 0 ? 'כריכה' : `עמוד ${n}${p?.illustration.outdated ? ' (הטקסט השתנה)' : ''}`}
+                aria-label={n === 0 ? 'כריכה' : `עמוד ${n}${outdated ? ' (הטקסט השתנה)' : locked ? ' (יצויר אחרי ההזמנה)' : ''}`}
                 onClick={() => go(n)}
               >
-                {p?.illustration.imageId ? <BookImage book={book} imageId={p.illustration.imageId} alt="" /> : <span />}
+                {p?.illustration.imageId ? <BookImage book={book} imageId={p.illustration.imageId} alt="" /> : <span aria-hidden="true">{locked ? '🔒' : ''}</span>}
                 <span className="bv-thumb-n">{n === 0 ? 'כריכה' : n}</span>
               </button>
             </li>
@@ -158,7 +160,11 @@ function ArtFace({ book, page }: { book: ServerBook; page: ServerPage }) {
   const ill = page.illustration
   return (
     <div className="bv-art">
-      {ill.imageId ? (
+      {isLocked(book, page) ? (
+        <span className="making-empty bv-locked">
+          <span aria-hidden="true">🔒</span> הציור הזה מחכה להזמנה
+        </span>
+      ) : ill.imageId ? (
         <BookImage book={book} imageId={ill.imageId} alt={`איור לעמוד ${page.number}`} />
       ) : (
         <span className="making-empty">{ill.status === 'failed' ? 'הציור נכשל' : 'מציירים…'}</span>

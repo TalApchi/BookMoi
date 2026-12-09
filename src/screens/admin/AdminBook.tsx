@@ -179,7 +179,7 @@ function AdminPage({ book, page, accept }: { book: ServerBook; page: ServerPage;
   return (
     <li className={`admin-page ${ill.review ? `is-${ill.review.verdict}` : ''}`}>
       <div className="admin-page-art">
-        {ill.imageId ? <BookImage book={book} imageId={ill.imageId} alt={`עמוד ${page.number}`} /> : <span className="making-empty">אין ציור</span>}
+        {ill.imageId ? <BookImage book={book} imageId={ill.imageId} alt={`עמוד ${page.number}`} original /> : <span className="making-empty">אין ציור</span>}
       </div>
       <div className="admin-page-side">
         <p className="page-num">

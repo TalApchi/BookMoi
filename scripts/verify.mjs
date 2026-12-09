@@ -79,9 +79,9 @@ const fonts = await page.evaluate(() => [
   getComputedStyle(document.querySelector('h1')).fontFamily,
   getComputedStyle(document.querySelector('.home-lede')).fontFamily,
   document.fonts.check('800 40px "Playpen Sans Hebrew"', 'שלום'),
-  document.fonts.check('400 20px "David Libre"', 'שלום'),
+  document.fonts.check('500 20px "Fredoka"', 'שָׁלוֹם'),
 ])
-check('fonts: Playpen headings, David Libre body, both loaded', fonts[0].includes('Playpen') && fonts[1].includes('David Libre') && fonts[2] && fonts[3], fonts.join(' | '))
+check('fonts: one handwriting font for the site, Fredoka (book text) loaded', fonts[0].includes('Playpen') && fonts[1].includes('Playpen') && fonts[2] && fonts[3], fonts.join(' | '))
 check('home: second heading present', await page.getByRole('heading', { name: /קודם מאשרים את הדמויות/ }).isVisible())
 const slider = page.getByRole('slider', { name: 'הזזת קו ההשוואה בין התמונה לאיור' })
 await slider.focus()

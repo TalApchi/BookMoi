@@ -5,8 +5,20 @@ import { Notice } from '../../ui/Notice'
 
 export type Accept = (book: ServerBook) => void
 
-export function BookImage({ book, imageId, alt, className = '' }: { book: ServerBook; imageId: string; alt: string; className?: string }) {
-  return <img className={`made-img ${className}`} src={bookImage(book.id, imageId)} alt={alt} loading="lazy" />
+export function BookImage({
+  book,
+  imageId,
+  alt,
+  className = '',
+  original = false,
+}: {
+  book: ServerBook
+  imageId: string
+  alt: string
+  className?: string
+  original?: boolean
+}) {
+  return <img className={`made-img ${className}`} src={bookImage(book.id, imageId, original)} alt={alt} loading="lazy" />
 }
 
 /** Progress of the server's current job, with a retry button when it failed. */

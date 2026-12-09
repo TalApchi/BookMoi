@@ -28,17 +28,17 @@ export function Checkout({ book, accept }: { book: ServerBook; accept: Accept })
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (missing.length) return
-    if (await run('order', `books/${book.id}/order`, { shipping, copies })) navigate(paths.made(book.id, 'status'))
+    if (await run('order', `books/${book.id}/order`, { shipping, copies })) navigate(paths.made(book.id, 'book'))
   }
 
   return (
     <div className="step">
       <header className="step-head">
         <h1 tabIndex={-1}>הזמנה</h1>
-        <p className="lede">כריכה קשה, נשלח עד הבית. לפני ההדפסה אנחנו עוברים על כל עמוד בעין אנושית.</p>
+        <p className="lede">מיד אחרי ההזמנה מציירים את כל שאר העמודים. אחר כך עוד אפשר לערוך הכל, ורק כשתאשרו הספר עובר לבדיקה אנושית ולדפוס. כריכה קשה, נשלח עד הבית.</p>
       </header>
       <Notice tone="info" title="גרסת הדמו: אין תשלום אמיתי">
-        <p>המחירים לדוגמה. לחיצה על "ביצוע הזמנה" יוצרת הזמנה במערכת, בלי לחייב אף אחד ובלי לשלוח לדפוס.</p>
+        <p>המחירים לדוגמה. לחיצה על "תשלום והזמנה" יוצרת הזמנה במערכת ומציירת את שאר הספר, בלי לחייב אף אחד ובלי לשלוח לדפוס.</p>
       </Notice>
       <form className="checkout" onSubmit={(e) => void submit(e)} noValidate>
         <section className="form-section" aria-labelledby="ship-h">
@@ -113,10 +113,10 @@ export function Checkout({ book, accept }: { book: ServerBook; accept: Accept })
           )}
           {missing.length > 0 && <p className="field-hint">חסר: {missing.map((f) => f.label).join(', ')}</p>}
           <button type="submit" className="btn btn-primary btn-lg" disabled={missing.length > 0 || !!pending}>
-            {pending ? 'שולחים…' : 'ביצוע הזמנה (ללא חיוב)'}
+            {pending ? 'שולחים…' : 'תשלום והזמנה (ללא חיוב)'}
           </button>
           <a className="link-quiet" href={paths.made(book.id, 'book')}>
-            רגע, עוד משהו לתקן בספר
+            חזרה לטעימה
           </a>
         </aside>
       </form>

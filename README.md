@@ -31,7 +31,7 @@ BASE_URL=http://localhost:4174/ npm run verify:order               # הזמנה 
 | `GOOGLE_API_KEY` | ציור (Nano Banana Pro) ובדיקת עמודים | |
 | `ANTHROPIC_API_KEY` | כתיבת הסיפור עם Claude. בלי מפתח הסיפור נכתב עם Gemini | |
 | `DATA_DIR` | איפה נשמרים ספרים ותמונות. ב-Railway: נתיב ה-Volume (מזוהה לבד) | `./data` |
-| `BOOK_PAGES` | עמודי סיפור (בלי הכריכה) | 8 |
+| `BOOK_PAGES` | כפולות סיפור (טקסט + איור), בלי הכריכה | 12 |
 | `MAX_TRIES` | כמה פעמים לצייר עמוד שנפסל בבדיקה | 3 |
 | `GEN_MODE` | `mock` לדמה, `real` לאמיתי | `real` אם יש מפתח |
 
