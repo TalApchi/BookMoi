@@ -1,0 +1,11 @@
+{
+  "style": "Classic children's picture-book illustration: soft watercolor and gouache, gentle pencil linework, warm natural palette, cozy and friendly, suitable for ages 2-6. No text or letters in the image.",
+  "scenes": [
+    { "id": "01-profile", "characters": ["child"], "prompt": "The child seen in side profile, looking at a butterfly on a flower in a sunny garden." },
+    { "id": "02-crying", "characters": ["child", "adult"], "prompt": "The child is crying after dropping an ice cream; the adult kneels down and comforts them." },
+    { "id": "03-running", "characters": ["child", "pet"], "prompt": "The child runs happily across a park lawn with the pet running beside them." },
+    { "id": "04-night", "characters": ["child", "pet"], "prompt": "Night time: the child in pajamas sits in bed reading by a small lamp, the pet curled up at their feet." },
+    { "id": "05-all-picnic", "characters": ["child", "adult", "pet"], "prompt": "All three on a picnic blanket by a lake, the child handing a sandwich to the adult while the pet sniffs the basket." },
+    { "id": "06-all-adventure", "characters": ["child", "adult", "pet"], "prompt": "All three walking on a forest path seen from a three-quarter back angle, the adult holding the child's hand, the pet leading the way." }
+  ]
+}

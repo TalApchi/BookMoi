@@ -1,0 +1,3 @@
+# Never commit real photos or generated likeness images
+photos/
+out/
