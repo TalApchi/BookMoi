@@ -27,14 +27,18 @@ const log = [];
 let OUT = path.join(DIR, 'out');
 let images = 0;
 
-async function readImages(dir, max) {
+async function readImages(dir, max, baseName) {
   let names = [];
   try {
     names = await fs.readdir(dir);
   } catch {
     return [];
   }
-  const files = names.filter((n) => MIME[path.extname(n).toLowerCase()]).sort().slice(0, max);
+  const files = names
+    .filter((n) => MIME[path.extname(n).toLowerCase()])
+    .filter((n) => !baseName || path.parse(n).name === baseName)
+    .sort()
+    .slice(0, max);
   return Promise.all(
     files.map(async (n) => ({
       type: 'image',
@@ -45,10 +49,10 @@ async function readImages(dir, max) {
 }
 
 function findImage(obj) {
-  if (obj?.output_image?.data) return obj.output_image.data;
+  if (obj?.output_image?.data) return obj.output_image;
   for (const step of obj?.steps ?? []) {
     for (const c of step?.model_output?.content ?? step?.content ?? []) {
-      if (c?.type === 'image' && c.data) return c.data;
+      if (c?.type === 'image' && c.data) return c;
     }
   }
   return null;
@@ -67,11 +71,13 @@ async function generate(name, text, refs, outFile, aspect = '4:3') {
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  const data = findImage(json);
+  const img = findImage(json);
   const entry = { name, status: res.status, seconds: (Date.now() - t0) / 1000, ok: false };
-  if (res.ok && data) {
-    await fs.mkdir(path.dirname(outFile), { recursive: true });
-    await fs.writeFile(outFile, Buffer.from(data, 'base64'));
+  if (res.ok && img) {
+    // The API returns JPEG or PNG; keep the base name, set the matching extension.
+    const file = outFile.replace(/\.\w+$/, img.mime_type === 'image/png' ? '.png' : '.jpg');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, Buffer.from(img.data, 'base64'));
     images++;
     entry.ok = true;
   } else {
@@ -106,10 +112,10 @@ async function scenesRun(n) {
   for (const s of scenes) {
     const refs = [];
     for (const c of s.characters) {
-      try {
-        const data = await fs.readFile(path.join(OUT, 'sheets', `${c}.png`));
-        refs.push({ type: 'image', mime_type: 'image/png', data: data.toString('base64') });
-      } catch {
+      const sheet = (await readImages(path.join(OUT, 'sheets'), 99, c))[0];
+      if (sheet) {
+        refs.push(sheet);
+      } else {
         console.log(`skip ${s.id}: missing sheet for ${c}`);
         break;
       }
