@@ -1,0 +1,310 @@
+// End-to-end check of milestone 1 in a real Chrome.
+// Usage: npm run build && npx vite preview --port 4173 & node scripts/verify.mjs
+import { chromium } from 'playwright-core'
+import { mkdirSync } from 'node:fs'
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:4173/'
+const SHOTS = 'verification/screenshots'
+mkdirSync(SHOTS, { recursive: true })
+
+const results = []
+function check(name, ok, detail = '') {
+  results.push({ name, ok, detail })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`)
+}
+
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] })
+
+// --- make test photos with a canvas ---
+const maker = await browser.newPage()
+async function makeImage(w, h, color, label, type = 'image/jpeg') {
+  const b64 = await maker.evaluate(
+    async ({ w, h, color, label, type }) => {
+      const c = new OffscreenCanvas(w, h)
+      const g = c.getContext('2d')
+      g.fillStyle = color
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#fff'
+      g.font = `${Math.round(w / 8)}px sans-serif`
+      g.fillText(label, w / 10, h / 2)
+      const blob = await c.convertToBlob({ type, quality: 0.9 })
+      const buf = new Uint8Array(await blob.arrayBuffer())
+      let s = ''
+      buf.forEach((b) => (s += String.fromCharCode(b)))
+      return btoa(s)
+    },
+    { w, h, color, label, type },
+  )
+  return Buffer.from(b64, 'base64')
+}
+const kid1 = { name: 'noa-1.jpg', mimeType: 'image/jpeg', buffer: await makeImage(1200, 1500, '#c0763a', 'NOA 1') }
+const kid2 = { name: 'noa-2.jpg', mimeType: 'image/jpeg', buffer: await makeImage(1000, 1000, '#8a5a9e', 'NOA 2') }
+const kid2b = { name: 'noa-2-new.png', mimeType: 'image/png', buffer: await makeImage(1100, 1100, '#3a7ec0', 'NEW', 'image/png') }
+const dog = { name: 'boten.jpg', mimeType: 'image/jpeg', buffer: await makeImage(900, 900, '#6b8e23', 'DOG') }
+const dog2 = { name: 'boten-2.webp', mimeType: 'image/webp', buffer: await makeImage(400, 400, '#2e8b57', 'DOG2', 'image/webp') }
+const heic = { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('not really heic') }
+await maker.close()
+
+const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'he-IL' })
+const page = await ctx.newPage()
+const consoleErrors = []
+page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()))
+page.on('pageerror', (e) => consoleErrors.push(String(e)))
+
+const idbCount = (store) =>
+  page.evaluate(
+    (store) =>
+      new Promise((res) => {
+        const r = indexedDB.open('bookmoi')
+        r.onsuccess = () => {
+          const q = r.result.transaction(store).objectStore(store).count()
+          q.onsuccess = () => {
+            res(q.result)
+            r.result.close()
+          }
+        }
+      }),
+    store,
+  )
+const waitSaved = () => page.getByRole('status').filter({ hasText: 'נשמר' }).first().waitFor({ timeout: 5000 })
+const loadedImgs = (scope = page) =>
+  scope.locator('img.photo').evaluateAll((imgs) => imgs.filter((i) => i.complete && i.naturalWidth > 0).length)
+
+// 1. Empty state
+await page.goto(BASE)
+await page.getByRole('heading', { name: 'הספרים שלי' }).waitFor()
+check('html lang=he dir=rtl', (await page.evaluate(() => `${document.documentElement.lang}/${document.documentElement.dir}`)) === 'he/rtl')
+check('empty state shown', await page.getByText('עוד אין כאן ספרים').isVisible())
+await page.screenshot({ path: `${SHOTS}/01-empty-desktop.png`, fullPage: true })
+
+// 2. Create draft with story idea
+await page.getByRole('button', { name: 'ספר חדש' }).click()
+await page.getByRole('heading', { name: 'על מה הספר?' }).waitFor()
+check('vocalization on by default', await page.getByRole('switch', { name: 'טקסט מנוקד' }).isChecked())
+await page.getByLabel('רעיון לסיפור').fill('נועה והכלב שלה בוטן מחפשים את הירח שנעלם מהחלון.')
+await page.getByRole('button', { name: 'מסע לירח בפיג׳מה' }).click()
+await page.getByRole('radio', { name: 'גיל 4' }).check()
+await page.getByRole('button', { name: 'אומץ' }).click()
+await page.getByRole('radio', { name: /ישר לטיוטה מלאה/ }).check()
+check('English disabled (coming later)', await page.getByRole('radio', { name: /English/ }).isDisabled())
+await waitSaved()
+await page.screenshot({ path: `${SHOTS}/02-setup-desktop.png`, fullPage: true })
+
+// 3. Characters: child protagonist
+await page.getByRole('link', { name: 'המשך לדמויות' }).click()
+await page.getByRole('heading', { name: 'מי בסיפור?' }).waitFor()
+const lead = page.locator('section.character').first()
+await lead.getByLabel('שם הדמות').fill('נועה')
+await lead.getByRole('radio', { name: 'ילד או ילדה' }).check()
+await lead.getByRole('radio', { name: /לשון נקבה/ }).check()
+await lead.getByLabel('סימנים מזהים שחייבים להישמר').fill('משקפיים עגולות אדומות, נמש על הלחי השמאלית')
+await lead.getByLabel(/הערות על המראה/).fill('שיער מתולתל וקצר יותר מבתמונות')
+await lead.getByRole('radio', { name: /לשמור על הבגדים/ }).check()
+await lead.locator('input[type=file][multiple]').setInputFiles([kid1, kid2])
+await lead.locator('img.photo').nth(1).waitFor()
+await page.waitForFunction(() => document.querySelectorAll('section.character img.photo').length === 2)
+check('protagonist: 2 photos uploaded', (await loadedImgs(lead)) === 2)
+
+// 4. Dog supporting character
+await page.getByRole('button', { name: /הוספת דמות משנה/ }).click()
+const sup = page.locator('section.character').nth(1)
+await sup.getByLabel('שם הדמות').fill('בוטן')
+await sup.getByRole('radio', { name: 'חיית מחמד' }).check()
+await sup.getByRole('radio', { name: /לשון זכר/ }).check()
+await sup.getByLabel('סימנים מזהים שחייבים להישמר').fill('אוזן ימין מקופלת, כתם לבן על החזה')
+await sup.locator('input[type=file][multiple]').setInputFiles([dog, dog2])
+await page.waitForFunction(() => document.querySelectorAll('section.character')[1]?.querySelectorAll('img.photo').length === 2)
+check('dog: 2 photos uploaded', (await loadedImgs(sup)) === 2)
+check('low-resolution warning on 400px photo', await sup.getByText(/רזולוציה נמוכה/).isVisible())
+
+// 5. Replace a photo
+const lead2Before = await lead.locator('img.photo').nth(1).getAttribute('src')
+await lead.locator('.photo-item').nth(1).locator('input[type=file]').setInputFiles(kid2b)
+await page.waitForFunction(
+  (before) => {
+    const img = document.querySelectorAll('section.character')[0].querySelectorAll('img.photo')[1]
+    return img && img.getAttribute('src') !== before && img.complete && img.naturalWidth === 1100
+  },
+  lead2Before,
+)
+await waitSaved()
+check('photo replaced (new 1100px image shown)', true)
+await page.waitForTimeout(300)
+check('old photo bytes deleted after replace (4 images stored)', (await idbCount('images')) === 4, `count=${await idbCount('images')}`)
+
+// 6. Reject unsupported file with Hebrew message
+await lead.locator('input[type=file][multiple]').setInputFiles(heic)
+await lead.getByText('חלק מהתמונות לא נוספו').waitFor()
+check('HEIC rejected with Hebrew guidance', await lead.getByText(/HEIC/).isVisible())
+
+// remove + re-add, and make-lead
+await sup.getByRole('button', { name: 'הסרה של תמונה 2' }).click()
+await waitSaved()
+await page.waitForTimeout(300)
+check('photo removal deletes bytes (3 images)', (await idbCount('images')) === 3)
+await page.screenshot({ path: `${SHOTS}/03-characters-desktop.png`, fullPage: true })
+
+// 7. Refresh and reopen
+await page.getByLabel('שם הדמות').first().fill('נועה')
+await page.reload()
+await page.getByRole('heading', { name: 'מי בסיפור?' }).waitFor()
+await page.waitForFunction(() => [...document.querySelectorAll('img.photo')].filter((i) => i.naturalWidth > 0).length === 3)
+check('after refresh: characters + 3 photos restored', true)
+await page.goto(BASE)
+await page.getByRole('link', { name: 'פתיחת הספר של נועה' }).click()
+await page.getByRole('heading', { name: 'סקירת הספר' }).waitFor()
+const overview = await page.locator('main').innerText()
+for (const text of ['נועה והכלב שלה בוטן', 'מסע לירח בפיג׳מה', 'אומץ', 'גיל 4', 'טקסט מנוקד', 'ישר לטיוטה מלאה', 'בוטן', 'חיית מחמד', 'אוזן ימין מקופלת', 'לשמור על הבגדים מהתמונות', 'יחובר בשלב הבא']) {
+  check(`overview shows "${text}"`, overview.includes(text))
+}
+await page.waitForFunction(() => [...document.querySelectorAll('img.photo')].filter((i) => i.naturalWidth > 0).length === 3)
+check('overview shows all 3 photos', true)
+check('generate button disabled (not simulated)', await page.getByRole('button', { name: 'יצירת הספר' }).isDisabled())
+await page.screenshot({ path: `${SHOTS}/04-overview-desktop.png`, fullPage: true })
+
+// 8. Edit brief + character from overview
+await page.getByRole('link', { name: 'עריכת הסיפור' }).click()
+await page.getByLabel('רעיון לסיפור').fill('נועה ובוטן בונים חללית מקרטון.')
+await waitSaved()
+await page.getByRole('link', { name: 'סקירה', exact: true }).click()
+await page.getByRole('link', { name: 'עריכת בוטן' }).click()
+await page.waitForFunction(() => document.activeElement?.textContent === 'בוטן')
+check('character edit link focuses that character', true)
+await page.locator('section.character').nth(1).getByLabel('שם הדמות').fill('בוטן הגדול')
+await waitSaved()
+await page.reload()
+await page.getByRole('link', { name: 'סקירה', exact: true }).click()
+await page.getByRole('heading', { name: 'סקירת הספר' }).waitFor()
+const after = await page.locator('main').innerText()
+check('edited brief persisted', after.includes('בונים חללית מקרטון'))
+check('edited character persisted', after.includes('בוטן הגדול'))
+
+// 9. Storage failure → Hebrew message (simulate quota on photo save)
+await page.getByRole('link', { name: 'הדמויות', exact: true }).click()
+await page.getByRole('heading', { name: 'מי בסיפור?' }).waitFor()
+await page.evaluate(() => {
+  const orig = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (value, key) {
+    if (this.name === 'images') throw new DOMException('full', 'QuotaExceededError')
+    return orig.call(this, value, key)
+  }
+})
+await page.locator('section.character').first().locator('input[type=file][multiple]').setInputFiles({ ...dog, name: 'big.jpg' })
+await page.getByText(/נגמר המקום לשמירה במכשיר/).waitFor()
+check('quota error shown in Hebrew', true)
+await page.reload()
+
+// 10. Delete with confirmation (cancel first, then confirm)
+await page.goto(BASE)
+await page.getByRole('button', { name: /מחיקת/ }).click()
+await page.getByRole('dialog', { name: 'למחוק את הטיוטה?' }).waitFor()
+await page.screenshot({ path: `${SHOTS}/05-delete-dialog.png` })
+await page.keyboard.press('Escape')
+check('Esc cancels delete', (await page.locator('.book-row').count()) === 1)
+await page.getByRole('button', { name: /מחיקת/ }).click()
+await page.getByRole('button', { name: 'כן, למחוק לצמיתות' }).click()
+await page.getByText('עוד אין כאן ספרים').waitFor()
+check('project deleted', true)
+check('all photos removed from storage', (await idbCount('images')) === 0 && (await idbCount('projects')) === 0)
+
+// 11. IndexedDB unavailable → Hebrew message
+const blocked = await ctx.newPage()
+await blocked.addInitScript(() => {
+  Object.defineProperty(window, 'indexedDB', { value: { open() { throw new DOMException('no', 'SecurityError') } } })
+})
+await blocked.goto(BASE)
+await blocked.getByText('הדפדפן לא מאפשר לשמור טיוטות').waitFor()
+check('IndexedDB blocked → Hebrew explanation', true)
+await blocked.close()
+
+// 12. Keyboard-only flow
+await page.goto(BASE)
+await page.getByRole('heading', { name: 'הספרים שלי' }).waitFor()
+await page.keyboard.press('Tab')
+check('first Tab reaches skip link', (await page.evaluate(() => document.activeElement?.textContent)) === 'דילוג לתוכן')
+let guard = 0
+while ((await page.evaluate(() => document.activeElement?.textContent)) !== 'ספר חדש' && guard++ < 10) await page.keyboard.press('Tab')
+await page.keyboard.press('Enter')
+await page.getByRole('heading', { name: 'על מה הספר?' }).waitFor()
+await page.waitForFunction(() => document.activeElement?.tagName === 'H1')
+check('focus moves to page heading on navigation', true)
+guard = 0
+while ((await page.evaluate(() => document.activeElement?.id)) !== 'idea' && guard++ < 20) await page.keyboard.press('Tab')
+await page.keyboard.type('סיפור במקלדת בלבד')
+guard = 0
+while ((await page.evaluate(() => document.activeElement?.getAttribute('name'))) !== 'age' && guard++ < 30) await page.keyboard.press('Tab')
+await page.keyboard.press('Space')
+await page.keyboard.press('ArrowLeft') // RTL: left = next
+const age = await page.evaluate(() => document.querySelector('input[name=age]:checked')?.value)
+check('age radios work with arrow keys', age === '3', `age=${age}`)
+await page.goto(`${page.url().replace('/setup', '/characters')}`)
+await page.getByRole('heading', { name: 'מי בסיפור?' }).waitFor()
+guard = 0
+while ((await page.evaluate(() => document.activeElement?.type)) !== 'file' && guard++ < 40) await page.keyboard.press('Tab')
+check('photo upload reachable by keyboard', (await page.evaluate(() => document.activeElement?.type)) === 'file')
+const ring = await page.evaluate(() => getComputedStyle(document.activeElement.nextElementSibling).boxShadow)
+check('upload button shows visible focus ring', ring !== 'none', ring.slice(0, 40))
+await page.goto(BASE)
+guard = 0
+while (!(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.startsWith('מחיקת'))) && guard++ < 20)
+  await page.keyboard.press('Tab')
+await page.keyboard.press('Enter')
+await page.waitForFunction(() => document.activeElement?.textContent === 'ביטול')
+check('delete dialog opens with focus on safe "cancel"', true)
+await page.keyboard.press('Tab')
+await page.keyboard.press('Enter')
+await page.getByText('עוד אין כאן ספרים').waitFor()
+check('keyboard delete confirmed', true)
+
+// 13. Mobile
+const mobile = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: 'he-IL',
+})
+const m = await mobile.newPage()
+m.on('pageerror', (e) => consoleErrors.push(String(e)))
+const noOverflow = () => m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+await m.goto(BASE)
+await m.getByRole('heading', { name: 'הספרים שלי' }).waitFor()
+check('mobile: no sideways scroll (empty)', await noOverflow())
+await m.screenshot({ path: `${SHOTS}/m1-empty.png`, fullPage: true })
+await m.getByRole('button', { name: 'ספר חדש' }).tap()
+await m.getByLabel('רעיון לסיפור').fill('נועה ובוטן בגן השעשועים')
+await m.getByRole('radio', { name: 'גיל 3' }).check()
+check('mobile: no sideways scroll (setup)', await noOverflow())
+await m.screenshot({ path: `${SHOTS}/m2-setup.png`, fullPage: true })
+await m.getByRole('link', { name: 'המשך לדמויות' }).tap()
+await m.getByLabel('שם הדמות').fill('נועה')
+await m.locator('input[type=file][multiple]').setInputFiles([kid1, kid2])
+await m.waitForFunction(() => [...document.querySelectorAll('img.photo')].filter((i) => i.naturalWidth > 0).length === 2)
+await m.getByRole('button', { name: /הוספת דמות משנה/ }).tap()
+await m.locator('section.character').nth(1).getByLabel('שם הדמות').fill('בוטן')
+await m.locator('section.character').nth(1).locator('input[type=file][multiple]').setInputFiles([dog])
+await m.waitForFunction(() => [...document.querySelectorAll('img.photo')].filter((i) => i.naturalWidth > 0).length === 3)
+check('mobile: no sideways scroll (characters)', await noOverflow())
+await m.screenshot({ path: `${SHOTS}/m3-characters.png`, fullPage: true })
+await m.getByRole('link', { name: 'לסקירת הספר' }).tap()
+await m.getByRole('heading', { name: 'סקירת הספר' }).waitFor()
+await m.waitForFunction(() => [...document.querySelectorAll('img.photo')].filter((i) => i.naturalWidth > 0).length === 3)
+check('mobile: no sideways scroll (overview)', await noOverflow())
+await m.screenshot({ path: `${SHOTS}/m4-overview.png`, fullPage: true })
+await m.goto(BASE)
+await m.locator('.book-row').waitFor()
+await m.screenshot({ path: `${SHOTS}/m5-list.png`, fullPage: true })
+const tiny = await m.evaluate(() =>
+  [...document.querySelectorAll('main a.btn, main button')].filter((el) => el.checkVisibility() && el.getBoundingClientRect().height < 44).map((e) => e.textContent),
+)
+check('mobile: buttons ≥44px tall', tiny.length === 0, tiny.join(','))
+await page.goto(BASE)
+await page.locator('.book-row').waitFor().catch(() => {})
+await page.screenshot({ path: `${SHOTS}/06-list-desktop.png`, fullPage: true })
+
+check('no console errors', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '))
+
+await browser.close()
+const failed = results.filter((r) => !r.ok)
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
+process.exit(failed.length ? 1 : 0)
