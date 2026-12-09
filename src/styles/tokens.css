@@ -1,0 +1,57 @@
+/*
+ * DESIGN TOKENS — the only place colors, fonts and spacing are defined.
+ * This is a deliberately restrained, neutral placeholder. When Tal picks a
+ * visual direction, it is applied mainly by replacing the values here.
+ */
+:root {
+  /* Surfaces */
+  --color-page: #f7f4ee;
+  --color-surface: #fffdf9;
+  --color-sunken: #efeae1;
+  --color-line: #ddd6ca;
+  --color-line-strong: #b9b0a2;
+
+  /* Text */
+  --color-ink: #23211e;
+  --color-ink-soft: #57524b;
+  --color-ink-faint: #6f695f; /* still ≥4.5:1 on page */
+
+  /* Accent (placeholder) */
+  --color-accent: #2f5d62;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #dfe9e8;
+
+  /* Feedback */
+  --color-danger: #9b2c2c;
+  --color-danger-soft: #f6e3e1;
+  --color-warning-soft: #f7ecd2;
+  --color-warning-ink: #6b4b0b;
+  --color-ok: #2f6b3f;
+
+  /* Typography: system Hebrew fonts for now, no external downloads */
+  --font-body: 'Segoe UI', 'Arial Hebrew', 'Noto Sans Hebrew', Arial, system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.3rem;
+  --text-xl: clamp(1.75rem, 1.3rem + 2vw, 2.6rem);
+  --leading: 1.6;
+
+  /* Space & shape */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --shadow-photo: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(40 30 20 / 0.1);
+
+  --content-width: 64rem;
+  --focus-ring: 0 0 0 3px var(--color-page), 0 0 0 5px var(--color-accent);
+}
