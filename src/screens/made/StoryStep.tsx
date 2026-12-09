@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ServerBook } from '../../shared/api'
+import { isLocked, type ServerBook } from '../../shared/api'
 import { navigate, paths } from '../../routing/router'
 import { Notice } from '../../ui/Notice'
 import { BookImage, JobBar, useAction, type Accept } from './common'
@@ -125,7 +125,7 @@ export function StoryStep({ book, accept }: { book: ServerBook; accept: Accept }
         <p className="field-hint">
           {wantsIdeas && book.ideas.length > 0 && choice === null
             ? 'בחרו כיוון כדי להמשיך.'
-            : 'כתיבה וציור של כל העמודים לוקחים כמה דקות. כל עמוד נבדק אוטומטית שהדמויות דומות, ומצויר מחדש אם לא.'}
+            : 'קודם נכתב כל הסיפור, ואז מציירים טעימה: הכריכה ושני העמודים הראשונים. כל השאר מצויר אחרי ההזמנה.'}
         </p>
       </div>
     </div>
@@ -134,7 +134,10 @@ export function StoryStep({ book, accept }: { book: ServerBook; accept: Accept }
 
 /** While the story is written and pages are drawn: progress and pages as they arrive. */
 function Making({ book, accept }: { book: ServerBook; accept: Accept }) {
-  const pages = book.cover ? [book.cover, ...book.pages] : []
+  const all = book.cover ? [book.cover, ...book.pages] : []
+  // Only the free taste is drawn now; the locked pages would just look stuck.
+  const pages = all.filter((p) => !isLocked(book, p))
+  const locked = all.length - 1 - (pages.length - 1)
   return (
     <div className="step">
       <header className="step-head">
@@ -142,7 +145,8 @@ function Making({ book, accept }: { book: ServerBook; accept: Accept }) {
         <p className="lede">
           {book.stage === 'writing'
             ? 'עוד רגע יהיה טקסט מנוקד, ואז מתחילים לצייר.'
-            : 'כל עמוד נבדק שהדמויות דומות לאישור שלכם. עמוד שלא עובר את הבדיקה מצויר שוב. אפשר לסגור את הדף ולחזור.'}
+            : `הסיפור כתוב: ${book.pages.length} עמודים. עכשיו מציירים את הכריכה ואת ${book.pages.length - locked} העמודים הראשונים לטעימה, ` +
+              `ואת ${locked} הנותרים מיד אחרי ההזמנה. כל ציור נבדק שהדמויות דומות לאישור שלכם. אפשר לסגור את הדף ולחזור.`}
         </p>
       </header>
       <JobBar book={book} accept={accept} />

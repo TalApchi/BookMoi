@@ -283,13 +283,22 @@ export function startStory(bookId: string, direction: string, notes: string): Pr
     async (progress) => {
       const book = await getBook(bookId)
       const meter = emptyMeter()
-      const out = await textJson<P.StoryOut>(
-        P.storySystem(book),
-        P.storyPrompt(book, config.bookPages, direction, notes, await earlierBooks(book)),
-        P.storySchema,
-        meter,
-        () => mockStory(book),
-      )
+      // Text models sometimes write a shorter book than asked: check the count and ask again (at most twice).
+      const prompt = P.storyPrompt(book, config.bookPages, direction, notes, await earlierBooks(book))
+      let out = await textJson<P.StoryOut>(P.storySystem(book), prompt, P.storySchema, meter, () => mockStory(book))
+      for (let retry = 1; retry <= 2 && out.pages.length < config.bookPages; retry++) {
+        console.warn(`story has ${out.pages.length} pages instead of ${config.bookPages}, asking again (${retry})`)
+        out = await textJson<P.StoryOut>(
+          P.storySystem(book),
+          prompt +
+            `\n\nIMPORTANT: your previous answer had only ${out.pages.length} pages. The "pages" array MUST contain exactly ${config.bookPages} items, ` +
+            `one per spread. Spread the plot over all ${config.bookPages} spreads; do not merge spreads.`,
+          P.storySchema,
+          meter,
+          () => mockStory(book),
+        )
+      }
+      if (out.pages.length > config.bookPages) out.pages = out.pages.slice(0, config.bookPages)
       await updateBook(bookId, (b) => {
         b.title = out.title
         b.titleVocalized = b.vocalized ? out.title_niqqud : out.title
