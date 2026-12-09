@@ -95,12 +95,15 @@ async function sheets(n) {
       console.log(`skip ${c}: no photos`);
       continue;
     }
-    const who = c === 'pet' ? 'this exact animal (same breed, coat colors and markings)' : 'this exact person';
+    const who =
+      c === 'pet'
+        ? 'this exact animal (same breed, coat colors and markings)'
+        : 'this exact person, dressed in simple colorful everyday clothes (t-shirt and shorts or pants)';
     await generate(
       `${n}p-sheet-${c}`,
       `Create a character reference sheet of ${who}, keeping them clearly recognizable from the photos ` +
         `(face shape, eyes, hair or fur, skin tone, distinctive features). Show front view, three-quarter view and side view ` +
-        `on a plain cream background, full body, neutral expression. ${style}`,
+        `on a plain cream background, full body, neutral expression. The SAME outfit and look in all three views. ${style}`,
       refs,
       path.join(OUT, 'sheets', `${c}.png`),
       '16:9',
