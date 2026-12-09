@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type DragEvent } from 'react'
+import { useId, useState, type DragEvent } from 'react'
 import { characterLabel, updateCharacter } from '../domain/project'
 import { CLOTHING_LABELS, KIND_LABELS, PRONOUN_LABELS } from '../domain/labels'
 import {
@@ -20,6 +20,8 @@ import {
   storePhoto,
 } from '../storage/repository'
 import { ChoiceGroup } from '../ui/ChoiceGroup'
+import { FeatureChips } from '../ui/FeatureChips'
+import { paths } from '../routing/router'
 import { Notice } from '../ui/Notice'
 import { Photo } from '../ui/Photo'
 
@@ -46,7 +48,6 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
   const [problems, setProblems] = useState<string[]>([])
   const [announcement, setAnnouncement] = useState('')
   const [dragging, setDragging] = useState(false)
-  const uploadInput = useRef<HTMLInputElement>(null)
 
   const change = (fn: (c: Character) => Character) => update((p) => updateCharacter(p, character.id, fn))
   const set = (patch: Partial<Character>) => change((c) => ({ ...c, ...patch }))
@@ -91,7 +92,7 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
   async function removePhoto(photo: ReferenceImage, index: number) {
     change((c) => ({ ...c, photos: c.photos.filter((p) => p.id !== photo.id) }))
     setAnnouncement(`תמונה ${index + 1} של ${label} הוסרה`)
-    uploadInput.current?.focus()
+    document.getElementById(`${uid}-upload`)?.focus()
     if (await saveNow()) await deletePhotos([photo.id]).catch(() => undefined)
   }
 
@@ -107,24 +108,12 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
   }
 
   const full = character.photos.length >= MAX_PHOTOS_PER_CHARACTER
-  const titleId = `char-${character.id}-title`
+  const TILTS = [-4, 3, -2, 4, -3, 2, -1, 3]
 
   return (
-    <section className={`character ${isLead ? 'character-lead' : ''}`} aria-labelledby={titleId}>
-      <header className="character-head">
-        <p className="character-role">{isLead ? 'הדמות הראשית' : 'דמות משנה'}</p>
-        <h2 id={titleId} tabIndex={-1} className="character-name">
-          {label}
-        </h2>
-        {onRemove && (
-          <button type="button" className="btn btn-quiet btn-danger-text" onClick={onRemove}>
-            הסרת הדמות
-          </button>
-        )}
-      </header>
-
-      <div className="character-body">
-        {/* Photos come first: they are what the illustrations must match. */}
+    <section className="char-panel" aria-labelledby="char-title">
+      <div className="char-panel-body">
+        {/* Photos first: they are what every illustration must match. */}
         <div
           className={`photo-panel ${dragging ? 'is-dragging' : ''}`}
           onDragOver={(e) => {
@@ -134,23 +123,29 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
         >
-          <h3 className="sub-title">תמונות לדוגמה</h3>
-          {character.photos.length === 0 ? (
-            <div className="photo-empty-panel">
-              <Photo imageId={null} alt="" className="photo-hero" placeholder="אין עדיין תמונות" />
-            </div>
-          ) : (
-            <ul className="photo-grid" aria-label={`התמונות של ${label}`}>
+          <p className="char-role">{isLead ? 'הדמות הראשית' : 'דמות משנה'}</p>
+          <h2 id="char-title" tabIndex={-1} className="char-title">
+            התמונות של {label}
+          </h2>
+          <p className="char-lede">
+            3 עד 5 תמונות ברורות של הפנים, באור יום, מכמה זוויות. ככל שהתמונות ברורות יותר, הדמות בספר תהיה דומה
+            יותר.
+          </p>
+
+          {character.photos.length > 0 && (
+            <ul className="photo-row" aria-label={`התמונות של ${label}`}>
               {character.photos.map((photo, i) => {
                 const lowRes = Math.min(photo.width, photo.height) < LOW_RES_WARNING_PX
                 const replaceId = `${uid}-replace-${photo.id}`
                 return (
-                  <li key={photo.id} className={`photo-item ${i === 0 ? 'is-lead' : ''}`}>
-                    <Photo imageId={photo.id} alt={`${label}, תמונה ${i + 1}`} className="photo-thumb" />
+                  <li key={photo.id} className="photo-item">
+                    <span className="photo-circle" style={{ rotate: `${TILTS[i % TILTS.length]}deg` }}>
+                      <Photo imageId={photo.id} alt={`${label}, תמונה ${i + 1}`} className="photo-thumb" />
+                    </span>
                     {i === 0 && <span className="photo-badge">ראשית</span>}
                     {lowRes && (
                       <span className="photo-warn">
-                        רזולוציה נמוכה ({photo.width}×{photo.height}). עדיף תמונה חדה יותר.
+                        חדות נמוכה ({photo.width}×{photo.height})
                       </span>
                     )}
                     <div className="photo-actions">
@@ -166,23 +161,18 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
                           if (file) void replacePhoto(photo, file)
                         }}
                       />
-                      <label htmlFor={replaceId} className="link-btn">
+                      <label htmlFor={replaceId} className="mini-btn">
                         החלפה<span className="sr-only"> של תמונה {i + 1}</span>
                       </label>
-                      {i !== 0 && (
-                        <button type="button" className="link-btn" onClick={() => makeLead(photo)}>
-                          לראשית<span className="sr-only"> (תמונה {i + 1})</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="link-btn link-danger"
-                        onClick={() => void removePhoto(photo, i)}
-                        disabled={busy !== null}
-                      >
+                      <button type="button" className="mini-btn" onClick={() => void removePhoto(photo, i)} disabled={busy !== null}>
                         הסרה<span className="sr-only"> של תמונה {i + 1}</span>
                       </button>
                     </div>
+                    {i !== 0 && (
+                      <button type="button" className="link-btn" onClick={() => makeLead(photo)}>
+                        לתמונה הראשית<span className="sr-only"> (תמונה {i + 1})</span>
+                      </button>
+                    )}
                   </li>
                 )
               })}
@@ -191,7 +181,6 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
 
           <div className="upload">
             <input
-              ref={uploadInput}
               id={`${uid}-upload`}
               type="file"
               className="sr-only"
@@ -205,13 +194,14 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
                 void addPhotos(files)
               }}
             />
-            <label htmlFor={`${uid}-upload`} className={`btn btn-secondary upload-btn ${full || busy ? 'is-disabled' : ''}`}>
-              {busy ?? (character.photos.length ? 'הוספת תמונות' : `העלאת תמונות של ${label}`)}
+            <label htmlFor={`${uid}-upload`} className={`dropzone ${full || busy ? 'is-disabled' : ''}`}>
+              <span className="dropzone-title">
+                {busy ?? (full ? 'הגעתם למקסימום התמונות' : character.photos.length ? '+ גררו לכאן עוד תמונות' : `+ גררו לכאן תמונות של ${label}`)}
+              </span>
+              {!busy && !full && <span className="dropzone-sub">או לחצו כדי לבחור מהטלפון או מהמחשב</span>}
             </label>
             <p className="field-hint" id={`${uid}-upload-hint`}>
-              {full
-                ? `הגעתם למקסימום של ${MAX_PHOTOS_PER_CHARACTER} תמונות.`
-                : `JPG, PNG או WEBP, עד 15MB. אפשר גם לגרור לכאן. ${character.photos.length}/${MAX_PHOTOS_PER_CHARACTER}`}
+              JPG, PNG או WEBP, עד 15MB. {character.photos.length} מתוך {MAX_PHOTOS_PER_CHARACTER} תמונות.
             </p>
           </div>
           <p className="sr-only" role="status" aria-live="polite">
@@ -228,15 +218,15 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
           )}
         </div>
 
-        <div className="character-fields">
+        <div className="char-fields">
           <div className="field">
-            <label htmlFor={`${uid}-name`}>שם הדמות</label>
+            <label htmlFor={`${uid}-name`}>השם בספר</label>
             <input
               id={`${uid}-name`}
               type="text"
               autoComplete="off"
               value={character.name}
-              placeholder={isLead ? 'למשל: נועה' : 'למשל: בוטן'}
+              placeholder={isLead ? 'למשל: נועה' : 'למשל: שוקו'}
               onChange={(e) => set({ name: e.target.value })}
             />
           </div>
@@ -251,28 +241,31 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
           />
 
           <ChoiceGroup<Pronouns>
-            legend="איך לפנות בסיפור?"
-            description="בעברית הסיפור צריך לדעת אם לכתוב 'הוא רץ' או 'היא רצה'."
+            legend="לשון"
+            description="כדי שהסיפור יכתוב 'הוא רץ' או 'היא רצה'."
             name={`${uid}-pron`}
             layout="row"
             value={character.pronouns}
             onChange={(pronouns) => set({ pronouns })}
-            choices={(Object.keys(PRONOUN_LABELS) as Pronouns[]).map((k) => ({ value: k, title: PRONOUN_LABELS[k] }))}
+            choices={(['she', 'he'] as Pronouns[]).map((k) => ({ value: k, title: PRONOUN_LABELS[k] }))}
           />
 
-          <div className="field">
-            <label htmlFor={`${uid}-features`}>סימנים מזהים שחייבים להישמר</label>
-            <p className="field-hint" id={`${uid}-features-hint`}>
-              מה שגורם לכם להגיד "זה בדיוק הוא". למשל: משקפיים אדומים, נמש על הלחי, אוזן אחת מקופלת.
-            </p>
-            <textarea
-              id={`${uid}-features`}
-              rows={3}
-              value={character.identifyingFeatures}
-              aria-describedby={`${uid}-features-hint`}
-              onChange={(e) => set({ identifyingFeatures: e.target.value })}
-            />
-          </div>
+          <FeatureChips
+            label="מה חייב להישמר בציור?"
+            hint="מה שגורם לכם להגיד 'זה בדיוק הוא': משקפיים, נמשים, אוזן מקופלת. Enter מוסיף."
+            value={character.identifyingFeatures}
+            onChange={(identifyingFeatures) => set({ identifyingFeatures })}
+          />
+
+          <ChoiceGroup<ClothingPolicy>
+            legend="בגדים"
+            description={CLOTHING_LABELS[character.clothing].hint}
+            name={`${uid}-clothing`}
+            layout="row"
+            value={character.clothing}
+            onChange={(clothing) => set({ clothing })}
+            choices={(Object.keys(CLOTHING_LABELS) as ClothingPolicy[]).map((k) => ({ value: k, title: CLOTHING_LABELS[k].title }))}
+          />
 
           <div className="field">
             <label htmlFor={`${uid}-notes`}>
@@ -283,22 +276,31 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
             </p>
             <textarea
               id={`${uid}-notes`}
-              rows={3}
+              rows={2}
               value={character.appearanceNotes}
               aria-describedby={`${uid}-notes-hint`}
               onChange={(e) => set({ appearanceNotes: e.target.value })}
             />
           </div>
 
-          <ChoiceGroup<ClothingPolicy>
-            legend="בגדים באיורים"
-            name={`${uid}-clothing`}
-            value={character.clothing}
-            onChange={(clothing) => set({ clothing })}
-            choices={(Object.keys(CLOTHING_LABELS) as ClothingPolicy[]).map((k) => ({ value: k, ...CLOTHING_LABELS[k] }))}
-          />
+          <p className="char-note">
+            בשלב הבא נצייר את {label} ותאשרו את הדמות לפני שמתחילים את הספר. התמונות נשמרות בדפדפן שלכם בלבד.
+          </p>
+          {onRemove && (
+            <button type="button" className="link-btn link-danger remove-char" onClick={onRemove}>
+              הסרת {label} מהספר
+            </button>
+          )}
         </div>
       </div>
+      <footer className="char-panel-foot">
+        <a className="link-quiet" href={paths.book(project.id, 'setup')}>
+          חזרה
+        </a>
+        <a className="btn btn-primary" href={paths.book(project.id, 'overview')}>
+          שמירה והמשך לסקירה
+        </a>
+      </footer>
     </section>
   )
 }

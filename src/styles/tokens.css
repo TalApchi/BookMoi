@@ -1,41 +1,48 @@
 /*
- * DESIGN TOKENS — the only place colors, fonts and spacing are defined.
- * This is a deliberately restrained, neutral placeholder. When Tal picks a
- * visual direction, it is applied mainly by replacing the values here.
+ * DESIGN TOKENS: the approved combined direction (Tal, 9.12.2026).
+ * "Sketchbook": drawing paper, graphite, cocoa, with apricot and water-teal.
+ * No red, no blue. Spec: /mnt/project-files/design/visual-direction.md
  */
 :root {
-  /* Surfaces */
-  --color-page: #f7f4ee;
-  --color-surface: #fffdf9;
-  --color-sunken: #efeae1;
-  --color-line: #ddd6ca;
-  --color-line-strong: #b9b0a2;
+  /* Paper & surfaces */
+  --color-page: #f3eee3; /* נייר ציור */
+  --color-surface: #fffdf7; /* נייר בהיר */
+  --color-sunken: #eadfcb;
+  --color-line: #e3daca;
+  --color-line-strong: #a89d8c; /* dashed frames */
 
-  /* Text */
-  --color-ink: #23211e;
-  --color-ink-soft: #57524b;
-  --color-ink-faint: #6f695f; /* still ≥4.5:1 on page */
+  /* Ink */
+  --color-ink: #2e2a26; /* גרפיט */
+  --color-ink-soft: #4a433c;
+  --color-ink-faint: #6a6157;
 
-  /* Accent (placeholder) */
-  --color-accent: #2f5d62;
-  --color-accent-ink: #ffffff;
-  --color-accent-soft: #dfe9e8;
+  /* Brand */
+  --color-accent: #5b3b2a; /* קקאו: buttons, links, selected */
+  --color-accent-ink: #fffdf7;
+  --color-accent-soft: #f6ebdd;
+  --color-apricot: #efa25b; /* משמש: warm highlight, current step */
+  --color-teal: #7fb8ae; /* טורקיז מים: done / approved */
+  --color-ok-ink: #2f6b62;
+  --chip-a: #f6d9b8;
+  --chip-b: #cfe3de;
+  --chip-c: #eadfcb;
+  --tape: rgba(232, 220, 186, 0.85);
 
-  /* Feedback */
-  --color-danger: #9b2c2c;
-  --color-danger-soft: #f6e3e1;
-  --color-warning-soft: #f7ecd2;
-  --color-warning-ink: #6b4b0b;
-  --color-ok: #2f6b3f;
+  /* Feedback (warm, never red) */
+  --color-danger: #7a3e1d;
+  --color-danger-soft: #f6e2d3;
+  --color-warning-soft: #f8e6cc;
+  --color-warning-ink: #6b4310;
 
-  /* Typography: system Hebrew fonts for now, no external downloads */
-  --font-body: 'Segoe UI', 'Arial Hebrew', 'Noto Sans Hebrew', Arial, system-ui, sans-serif;
-  --font-display: var(--font-body);
-  --text-xs: 0.8125rem;
-  --text-sm: 0.9375rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.3rem;
-  --text-xl: clamp(1.75rem, 1.3rem + 2vw, 2.6rem);
+  /* Type: handwriting for headings/buttons/notes, David Libre for reading */
+  --font-hand: 'Playpen Sans Hebrew', 'Segoe Print', 'Comic Sans MS', sans-serif;
+  --font-body: 'David Libre', 'David', 'Times New Roman', serif;
+  --text-xs: 0.875rem;
+  --text-sm: 1rem;
+  --text-md: 1.125rem;
+  --text-lg: 1.45rem;
+  --text-xl: clamp(2rem, 1.4rem + 2.4vw, 2.9rem);
+  --text-hero: clamp(2.6rem, 1.6rem + 4vw, 4.4rem);
   --leading: 1.6;
 
   /* Space & shape */
@@ -46,12 +53,14 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --space-8: 4.5rem;
-  --radius-sm: 6px;
-  --radius-md: 12px;
+  --space-8: 5rem;
+  --radius-hand: 6px 14px 8px 12px; /* "hand-cut" corners */
+  --radius-field: 8px 16px 10px 14px;
+  --radius-panel: 36px;
   --radius-pill: 999px;
-  --shadow-photo: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(40 30 20 / 0.1);
+  --shadow-paper: 0 2px 6px rgba(46, 42, 38, 0.18);
+  --shadow-lift: 0 20px 40px -20px rgba(46, 42, 38, 0.4);
 
-  --content-width: 64rem;
+  --content-width: 76rem;
   --focus-ring: 0 0 0 3px var(--color-page), 0 0 0 5px var(--color-accent);
 }

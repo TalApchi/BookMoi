@@ -16,7 +16,10 @@ function CharacterSummary({ character, editor }: { character: Character; editor:
   return (
     <article className={`summary-character ${character.role === 'protagonist' ? 'is-lead' : ''}`} aria-label={label}>
       <div className="summary-photos">
-        <Photo imageId={lead?.id} alt={lead ? `${label}, תמונה ראשית` : ''} className="summary-photo-lead" placeholder="אין תמונה" />
+        <div className="pasted pasted-summary">
+          <span className="tape" aria-hidden="true" />
+          <Photo imageId={lead?.id} alt={lead ? `${label}, תמונה ראשית` : ''} className="summary-photo-lead" placeholder="אין תמונה" />
+        </div>
         {rest.length > 0 && (
           <div className="summary-photo-strip">
             {rest.map((p, i) => (
@@ -47,7 +50,19 @@ function CharacterSummary({ character, editor }: { character: Character; editor:
           </div>
           <div className="fact-wide">
             <dt>סימנים מזהים</dt>
-            <dd>{character.identifyingFeatures.trim() || <span className="muted">לא צוינו</span>}</dd>
+            <dd>
+              {character.identifyingFeatures.length ? (
+                <ul className="feature-chips">
+                  {character.identifyingFeatures.map((f, i) => (
+                    <li key={f} className={`feature-chip chip-tint-${'abc'[i % 3]}`}>
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="muted">לא צוינו</span>
+              )}
+            </dd>
           </div>
           {character.appearanceNotes.trim() && (
             <div className="fact-wide">

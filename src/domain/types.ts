@@ -82,8 +82,8 @@ export interface Character {
   kind: CharacterKind | null
   pronouns: Pronouns | null
   appearanceNotes: string
-  /** Features that must never change: glasses, birthmark, a floppy ear. */
-  identifyingFeatures: string
+  /** Features that must never change: glasses, birthmark, a floppy ear. One per item. */
+  identifyingFeatures: string[]
   clothing: ClothingPolicy
   photos: ReferenceImage[]
   approval: CharacterApproval

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { createProject, displayTitle, protagonistOf } from '../domain/project'
+import { displayTitle, protagonistOf } from '../domain/project'
 import type { BookProject } from '../domain/types'
 import { formatDate } from '../domain/labels'
-import { navigate, paths } from '../routing/router'
-import { deleteProject, listProjects, saveProject } from '../storage/repository'
+import { paths } from '../routing/router'
+import { useCreateBook } from '../hooks/useCreateBook'
+import { deleteProject, listProjects } from '../storage/repository'
 import { toStorageError, type StorageError } from '../storage/errors'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { StorageNotice } from '../ui/Notice'
@@ -16,7 +17,7 @@ export function MyBooks() {
   const [actionError, setActionError] = useState<StorageError | null>(null)
   const [toDelete, setToDelete] = useState<BookProject | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [creating, setCreating] = useState(false)
+  const { create, creating, error: createError } = useCreateBook()
   const [announcement, setAnnouncement] = useState('')
 
   const refresh = useCallback(async () => {
@@ -31,17 +32,6 @@ export function MyBooks() {
     void refresh()
   }, [refresh])
 
-  async function handleCreate() {
-    setCreating(true)
-    setActionError(null)
-    try {
-      const project = await saveProject(createProject())
-      navigate(paths.book(project.id, 'setup'))
-    } catch (error) {
-      setActionError(toStorageError(error))
-      setCreating(false)
-    }
-  }
 
   async function handleDelete() {
     if (!toDelete) return
@@ -61,7 +51,7 @@ export function MyBooks() {
   }
 
   const createButton = (
-    <button type="button" className="btn btn-primary" onClick={handleCreate} disabled={creating}>
+    <button type="button" className="btn btn-primary" onClick={() => void create()} disabled={creating}>
       {creating ? 'פותחים ספר חדש…' : 'ספר חדש'}
     </button>
   )
@@ -79,7 +69,7 @@ export function MyBooks() {
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-      {actionError && <StorageNotice error={actionError} />}
+      {(actionError ?? createError) && <StorageNotice error={(actionError ?? createError)!} />}
 
       {state.status === 'loading' && <p className="muted">טוענים את הטיוטות…</p>}
       {state.status === 'error' && (

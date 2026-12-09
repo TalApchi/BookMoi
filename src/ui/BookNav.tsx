@@ -1,25 +1,41 @@
+import { stepComplete } from '../domain/project'
+import type { BookProject } from '../domain/types'
 import { paths, type BookSection } from '../routing/router'
 
 const STEPS: { section: BookSection; label: string }[] = [
-  { section: 'setup', label: 'הסיפור' },
+  { section: 'setup', label: 'פרטי הספר' },
   { section: 'characters', label: 'הדמויות' },
   { section: 'overview', label: 'סקירה' },
 ]
 
-export function BookNav({ projectId, current }: { projectId: string; current: BookSection }) {
+/** The wizard progress bar: done steps get a check, the current one is highlighted. */
+export function BookNav({ project, current }: { project: BookProject; current: BookSection }) {
   return (
     <nav className="book-nav" aria-label="שלבי הספר">
       <ol>
-        {STEPS.map((step, i) => (
-          <li key={step.section}>
-            <a href={paths.book(projectId, step.section)} aria-current={step.section === current ? 'step' : undefined}>
-              <span className="step-num" aria-hidden="true">
-                {i + 1}
-              </span>
-              {step.label}
-            </a>
-          </li>
-        ))}
+        {STEPS.map((step, i) => {
+          const isCurrent = step.section === current
+          const done = !isCurrent && step.section !== 'overview' && stepComplete(project, step.section)
+          return (
+            <li key={step.section} className={isCurrent ? 'is-current' : done ? 'is-done' : ''}>
+              <a href={paths.book(project.id, step.section)} aria-current={isCurrent ? 'step' : undefined}>
+                <span className="step-dot" aria-hidden="true">
+                  {done ? '✓' : i + 1}
+                </span>
+                {step.label}
+                {done && <span className="sr-only"> (הושלם)</span>}
+              </a>
+            </li>
+          )
+        })}
+        <li className="is-later">
+          <span className="step-later">
+            <span className="step-dot" aria-hidden="true">
+              4
+            </span>
+            יצירה <span className="step-soon">(בקרוב)</span>
+          </span>
+        </li>
       </ol>
     </nav>
   )

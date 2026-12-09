@@ -17,7 +17,7 @@ export function createCharacter(role: CharacterRole): Character {
     kind: null,
     pronouns: null,
     appearanceNotes: '',
-    identifyingFeatures: '',
+    identifyingFeatures: [],
     clothing: 'story-appropriate',
     photos: [],
     approval: { status: 'not-started', approvedReferenceIds: [], approvedAt: null },
@@ -52,7 +52,18 @@ export function createProject(): BookProject {
  */
 export function migrateProject(raw: BookProject): BookProject {
   const base = createProject()
-  const characters = (raw.characters ?? []).map((c) => ({ ...createCharacter(c.role), ...c }))
+  const characters = (raw.characters ?? []).map((c) => {
+    const merged = { ...createCharacter(c.role), ...c }
+    // Early drafts stored identifying features as one free-text string.
+    const features = merged.identifyingFeatures as unknown
+    if (typeof features === 'string') {
+      merged.identifyingFeatures = features
+        .split(/[\n,،]+/)
+        .map((f) => f.trim())
+        .filter(Boolean)
+    }
+    return merged
+  })
   if (!characters.some((c) => c.role === 'protagonist')) {
     characters.unshift(createCharacter('protagonist'))
   }
@@ -136,4 +147,11 @@ export function characterLabel(character: Character, project: BookProject): stri
   if (character.name.trim()) return character.name.trim()
   if (character.role === 'protagonist') return 'הדמות הראשית'
   return `דמות משנה ${supportingOf(project).indexOf(character) + 1}`
+}
+
+/** Whether a wizard step has everything the next milestone needs. */
+export function stepComplete(project: BookProject, step: 'setup' | 'characters'): boolean {
+  return readiness(project)
+    .filter((i) => i.section === step && !i.soft)
+    .every((i) => i.done)
 }

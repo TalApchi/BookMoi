@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useRoute } from './routing/router'
+import { Home } from './screens/Home'
 import { MyBooks } from './screens/MyBooks'
 import { ProjectShell } from './screens/ProjectShell'
 import { AppHeader } from './ui/AppHeader'
@@ -19,7 +20,8 @@ export default function App() {
 
   return (
     <>
-      <AppHeader />
+      <AppHeader route={route} />
+      {route.name === 'home' && <Home />}
       {route.name === 'books' && <MyBooks />}
       {/* key: a different project gets a fresh editor; switching steps keeps the same one. */}
       {route.name === 'book' && <ProjectShell key={route.id} id={route.id} section={route.section} focus={route.focus} />}

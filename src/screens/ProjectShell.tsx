@@ -50,7 +50,7 @@ export function ProjectShell({ id, section, focus }: { id: string; section: Book
         </p>
         <SaveStatus state={saveState} />
       </div>
-      <BookNav projectId={project.id} current={section} />
+      <BookNav project={project} current={section} />
       {saveError && (
         <StorageNotice
           error={saveError}

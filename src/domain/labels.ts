@@ -2,23 +2,23 @@ import type { CharacterKind, ClothingPolicy, GenerationPreference, Pronouns, Rea
 
 export const KIND_LABELS: Record<CharacterKind, string> = {
   child: 'ילד או ילדה',
-  adult: 'מבוגר או מבוגרת',
+  adult: 'מבוגר',
   pet: 'חיית מחמד',
   fictional: 'דמות דמיונית',
 }
 
 export const PRONOUN_LABELS: Record<Pronouns, string> = {
-  he: 'לשון זכר (הוא)',
-  she: 'לשון נקבה (היא)',
+  he: 'הוא',
+  she: 'היא',
 }
 
 export const CLOTHING_LABELS: Record<ClothingPolicy, { title: string; hint: string }> = {
   'keep-reference': {
-    title: 'לשמור על הבגדים מהתמונות',
+    title: 'כמו בתמונות',
     hint: 'מתאים לתלבושת אהובה או מזוהה במיוחד.',
   },
   'story-appropriate': {
-    title: 'להתאים בגדים לסיפור',
+    title: 'לפי הסיפור',
     hint: 'פיג׳מה בלילה, מעיל בשלג, בגד ים בים.',
   },
 }
