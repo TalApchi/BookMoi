@@ -1,0 +1,188 @@
+/**
+ * Everything we say to the models, in one file, so wording can be tuned
+ * without touching the pipeline. Story prompts are in English with Hebrew output.
+ */
+import type { ServerBook, ServerCharacter } from '../src/shared/api.ts'
+
+export const STYLE =
+  "Classic children's picture-book illustration: soft watercolor and gouache, gentle pencil linework, warm natural palette, " +
+  'cozy and friendly, suitable for ages 2-6. No text, letters or numbers anywhere in the image.'
+
+const KIND_EN: Record<string, string> = { child: 'child', adult: 'adult', pet: 'pet', fictional: 'character' }
+export const kindEn = (c: ServerCharacter) => KIND_EN[c.kind ?? 'child'] ?? 'character'
+
+export function portraitGridPrompt(c: ServerCharacter, photoCount: number): string {
+  const who = kindEn(c)
+  const framing = c.kind === 'pet' ? 'head and upper body' : 'head and shoulders'
+  return (
+    `MOCKLABEL[${c.name}] Character design for a personalized children's picture book. ` +
+    `Make a 2x2 grid of FOUR separate portraits of THIS EXACT ${who} from the ${photoCount > 1 ? 'reference photos' : 'reference photo'}` +
+    `${photoCount > 1 ? ' (the first photo shows the face best)' : ''}. ` +
+    `Each portrait sits in its own panel, separated by wide plain cream gutters. Each panel: ${framing}, ` +
+    `top-left and top-right facing the viewer, bottom-left and bottom-right in three-quarter view, a gentle happy expression, plain warm paper background. ` +
+    `The four panels are four slightly different artistic interpretations (vary line weight and how stylized the features are) ` +
+    `but every panel must be unmistakably the same individual: a parent must instantly recognize their own ${who}. ` +
+    `Identity: ${c.description} ` +
+    (c.identifyingFeatures.length ? `Must keep: ${c.identifyingFeatures.join('; ')}. ` : '') +
+    (c.appearanceNotes ? `Parent's notes (may be Hebrew): ${c.appearanceNotes}. ` : '') +
+    (c.feedback ? `The parent rejected the previous options and asks (may be Hebrew): ${c.feedback}. ` : '') +
+    `Do not prettify or make generic. ${STYLE}`
+  )
+}
+
+const AGE_GUIDE: Record<number, string> = {
+  2: '1-2 very short sentences per page (at most ~12 words), lots of repetition, sounds and simple everyday words',
+  3: '1-2 short sentences per page (at most ~20 words), repetition and a gentle rhythm',
+  4: '2-3 sentences per page (at most ~30 words), a simple clear plot with one small problem that gets solved',
+  5: '2-4 sentences per page (at most ~40 words), a clear plot, some dialogue, a little humor',
+  6: '3-5 sentences per page (at most ~55 words), richer vocabulary, dialogue and a satisfying twist',
+}
+
+export function castForStory(book: ServerBook): string {
+  return book.characters
+    .map((c) => {
+      const pron = c.pronouns === 'she' ? 'feminine (היא)' : c.pronouns === 'he' ? 'masculine (הוא)' : 'choose by name'
+      return `- "${c.name}": ${c.role === 'protagonist' ? 'MAIN character' : 'supporting character'}, a ${kindEn(c)}; Hebrew grammatical gender ${pron}. Looks: ${c.description}`
+    })
+    .join('\n')
+}
+
+export function storySystem(book: ServerBook): string {
+  return (
+    `You are an award-winning Israeli children's author writing an original personalized picture book in Hebrew for a ${book.readerAge}-year-old. ` +
+    `Write natural, warm, modern Israeli Hebrew (not translated-sounding), age-appropriate, kind, never scary beyond a gentle moment of tension, ` +
+    `with a comforting ending. ${AGE_GUIDE[book.readerAge] ?? AGE_GUIDE[4]}. ` +
+    `Use each character's correct grammatical gender everywhere. ` +
+    (book.vocalized
+      ? `For every Hebrew text also give a fully vocalized version (ניקוד מלא, as printed in Israeli picture books): every letter that takes a vowel gets its niqqud, ` +
+        `including dagesh and shin/sin dots; double-check each word, and the vocalized text must be letter-for-letter the same words as the plain text. `
+      : `The book is printed without niqqud: the *_niqqud fields must be identical to the plain text. `) +
+    `Illustrations: each page also gets an English scene description for the illustrator. Only the listed characters are drawn as figures; ` +
+    `avoid extra people (no friends, parents, crowds) unless the story truly needs them, and list any extra figure that must be visible in "extras". ` +
+    `Refer to characters in English scene text by their exact Hebrew names as given. Describe the setting, action, pose and expression; vary the composition between pages ` +
+    `(close-ups, wide shots, different angles). Keep each character's outfit consistent unless the scene changes it (pajamas at night, coat in rain) and say what they wear.`
+  )
+}
+
+export function ideasPrompt(book: ServerBook): string {
+  return (
+    `Characters:\n${castForStory(book)}\n\nThe parent's idea (Hebrew, may be one sentence or a detailed outline):\n"""${book.idea}"""\n` +
+    (book.theme ? `Theme or message: ${book.theme}\n` : '') +
+    `\nPropose 3 clearly different story directions that all respect the parent's idea. For each: a short Hebrew title and a 2-3 sentence Hebrew summary ` +
+    `(plain text, no niqqud) a parent can read in seconds.`
+  )
+}
+
+export function storyPrompt(book: ServerBook, pages: number, direction: string, notes: string): string {
+  return (
+    `Characters:\n${castForStory(book)}\n\nThe parent's idea:\n"""${book.idea}"""\n` +
+    (book.theme ? `Theme or message: ${book.theme}\n` : '') +
+    (direction ? `Chosen story direction: ${direction}\n` : '') +
+    (notes ? `Extra wishes from the parent: ${notes}\n` : '') +
+    `\nWrite the complete book: a title and exactly ${pages} pages of story text. Also describe the front cover scene ` +
+    `(all main characters together, the upper third calm and simple because the title is printed there), and each character's default outfit in English.`
+  )
+}
+
+export function editPagePrompt(book: ServerBook, pageIndex: number, newText: string): string {
+  return (
+    `Characters:\n${castForStory(book)}\n\nThe book so far:\n${storyDump(book)}\n\n` +
+    `The parent rewrote page ${pageIndex + 1} to this text (plain Hebrew):\n"""${newText}"""\n` +
+    `Keep the parent's words exactly (fix only obvious typos). Give the vocalized version, and an updated English scene description for this page. ` +
+    `Set scene_changed to true only if the picture must change to match the new text.`
+  )
+}
+
+export function revisePrompt(book: ServerBook, pageIndex: number, newText: string): string {
+  const after = book.pages.length - pageIndex - 1
+  return (
+    `Characters:\n${castForStory(book)}\n\nThe book so far:\n${storyDump(book)}\n\n` +
+    `The parent rewrote page ${pageIndex + 1} to this text (plain Hebrew):\n"""${newText}"""\n` +
+    `Keep the parent's words exactly (fix only obvious typos). Then rewrite the following ${after} pages so the plot continues naturally from the change ` +
+    `(same number of pages, same style and length per page; keep pages that still fit as they are). ` +
+    `Return the edited page first and then the ${after} following pages: ${after + 1} pages in total. ` +
+    `For each returned page set scene_changed to true if its picture must change.`
+  )
+}
+
+function storyDump(book: ServerBook): string {
+  return book.pages.map((p, i) => `Page ${i + 1}: ${p.plainText}\n  [scene: ${p.scene}]`).join('\n')
+}
+
+export function pagePrompt(
+  book: ServerBook,
+  page: { number: number; scene: string; cast: string[] },
+  legend: string,
+  extras: string,
+  outfits: Record<string, string>,
+): string {
+  const cast = book.characters.filter((c) => page.cast.includes(c.id))
+  const who = cast
+    .map((c) => `${c.name} (a ${kindEn(c)}: ${c.description}${outfits[c.id] ? `; default outfit: ${outfits[c.id]}` : ''})`)
+    .join('; ')
+  const isCover = page.number === 0
+  return (
+    `MOCKLABEL[${isCover ? 'כריכה' : `עמוד ${page.number}`}] ` +
+    (isCover ? 'Front cover illustration of a picture book. ' : `Illustrate page ${page.number} of a picture book. `) +
+    `CAST: exactly ${cast.length === 1 ? 'one main character' : `${cast.length} main characters`}: ${who}. ` +
+    (extras ? `Also visible: ${extras}. No other people or animals.` : 'NO other people or animals anywhere (no extra pets, no background people).') +
+    ` ${legend} Scene: ${page.scene} ` +
+    (isCover ? 'Keep the upper third of the image calm and simple (sky or plain wall) for the printed title. ' : '') +
+    `Identity must match the references exactly regardless of lighting, pose or expression: never change face shape, hair color or length, ` +
+    `skin tone, or an animal's coat and nose color. ${STYLE}`
+  )
+}
+
+// ---------------- JSON schemas for structured output ----------------
+
+const str = { type: 'string' }
+const obj = (properties: Record<string, object>) => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+})
+
+export const ideasSchema = obj({ ideas: { type: 'array', items: obj({ title: str, summary: str }) } })
+
+const pageItem = obj({
+  text: str,
+  text_niqqud: str,
+  scene_en: str,
+  characters: { type: 'array', items: str },
+  extras: str,
+})
+
+export const storySchema = obj({
+  title: str,
+  title_niqqud: str,
+  outfits: { type: 'array', items: obj({ character: str, outfit_en: str }) },
+  cover_scene_en: str,
+  pages: { type: 'array', items: pageItem },
+})
+
+export const editSchema = obj({ text: str, text_niqqud: str, scene_en: str, scene_changed: { type: 'boolean' } })
+
+export const reviseSchema = obj({
+  pages: {
+    type: 'array',
+    items: obj({ text: str, text_niqqud: str, scene_en: str, characters: { type: 'array', items: str }, extras: str, scene_changed: { type: 'boolean' } }),
+  },
+})
+
+export interface StoryOut {
+  title: string
+  title_niqqud: string
+  outfits: { character: string; outfit_en: string }[]
+  cover_scene_en: string
+  pages: { text: string; text_niqqud: string; scene_en: string; characters: string[]; extras: string }[]
+}
+export interface EditOut {
+  text: string
+  text_niqqud: string
+  scene_en: string
+  scene_changed: boolean
+}
+export interface ReviseOut {
+  pages: (StoryOut['pages'][number] & { scene_changed: boolean })[]
+}

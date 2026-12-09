@@ -1,0 +1,457 @@
+/**
+ * BookMoi demo server: serves the website and the /api the website talks to.
+ * Run: node server/index.ts   (Node 22+ runs TypeScript directly)
+ */
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { serve } from '@hono/node-server'
+import { Hono, type Context } from 'hono'
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
+import sharp from 'sharp'
+import {
+  DEMO_PRICES,
+  orderTotal,
+  type OrderStatus,
+  type ServerBook,
+  type ServerCharacter,
+  type Shipping,
+} from '../src/shared/api.ts'
+import { textProvider } from './ai.ts'
+import { config } from './config.ts'
+import * as pipeline from './pipeline.ts'
+import { createBook, getBook, listBooks, nextOrderNumber, NotFound, readImage, saveImage, updateBook } from './store.ts'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = path.join(ROOT, 'dist')
+
+type Role = 'customer' | 'admin'
+type Env = { Variables: { role: Role } }
+const app = new Hono<Env>()
+
+// ---------------- login ----------------
+
+const COOKIE = 'bm_session'
+const sign = (v: string) => createHmac('sha256', config.sessionSecret).update(v).digest('base64url')
+
+function makeToken(role: Role) {
+  const v = `${role}.${Date.now() + 30 * 24 * 3600 * 1000}`
+  return `${v}.${sign(v)}`
+}
+
+function readToken(token: string | undefined): Role | null {
+  if (!token) return null
+  const [role, exp, sig] = token.split('.')
+  if (!sig || (role !== 'customer' && role !== 'admin')) return null
+  const expected = Buffer.from(sign(`${role}.${exp}`))
+  const got = Buffer.from(sig)
+  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null
+  if (Number(exp) < Date.now()) return null
+  return role
+}
+
+const same = (a: string, b: string) => {
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+app.post('/api/login', async (c) => {
+  const { password } = await c.req.json<{ password: string }>().catch(() => ({ password: '' }))
+  let role: Role | null = null
+  if (config.adminPassword && same(password, config.adminPassword)) role = 'admin'
+  else if (config.demoPassword && same(password, config.demoPassword)) role = 'customer'
+  if (!role) return c.json({ error: 'הסיסמה לא נכונה' }, 401)
+  setCookie(c, COOKIE, makeToken(role), {
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: c.req.url.startsWith('https'),
+    path: '/',
+    maxAge: 30 * 24 * 3600,
+  })
+  return c.json({ role })
+})
+
+app.post('/api/logout', (c) => {
+  deleteCookie(c, COOKIE, { path: '/' })
+  return c.json({ ok: true })
+})
+
+app.use('/api/*', async (c, next) => {
+  if (c.req.path === '/api/login' || c.req.path === '/api/logout') return next()
+  // No password configured = local development: everyone is admin.
+  const role = config.demoPassword ? readToken(getCookie(c, COOKIE)) : 'admin'
+  // "Am I logged in?" is a normal question, not an error.
+  if (!role && c.req.path === '/api/me') return c.json({ role: null })
+  if (!role) return c.json({ error: 'login' }, 401)
+  c.set('role', role)
+  return next()
+})
+
+app.get('/api/me', (c) =>
+  c.json({ role: c.get('role'), mode: config.mode, textProvider: textProvider(), bookPages: config.bookPages }),
+)
+
+// ---------------- helpers ----------------
+
+app.onError((err, c) => {
+  if (err instanceof NotFound) return c.json({ error: 'לא נמצא' }, 404)
+  if (err instanceof pipeline.Busy) return c.json({ error: 'עוד עובדים על הספר הזה. רגע אחד.' }, 409)
+  if (err instanceof BadRequest) return c.json({ error: err.message }, 400)
+  console.error(err)
+  return c.json({ error: 'שגיאה בשרת' }, 500)
+})
+
+class BadRequest extends Error {}
+const bad = (msg: string): never => {
+  throw new BadRequest(msg)
+}
+
+/** Customers may not change a book once it is ordered (unless Tal sent it back). */
+function assertEditable(book: ServerBook) {
+  if (book.order && book.order.status !== 'returned-to-customer') bad('הספר כבר הוזמן ולא ניתן לשנות אותו')
+}
+
+const book = (c: Context<Env>) => getBook(c.req.param('id')!)
+
+// ---------------- books ----------------
+
+interface DraftCharacter {
+  id: string
+  role: 'protagonist' | 'supporting'
+  name: string
+  kind: ServerCharacter['kind']
+  pronouns: ServerCharacter['pronouns']
+  appearanceNotes: string
+  identifyingFeatures: string[]
+  clothing: ServerCharacter['clothing']
+}
+
+interface DraftUpload {
+  draftId: string
+  readerAge: number
+  vocalized: boolean
+  generationPreference: 'suggestions' | 'direct'
+  idea: string
+  theme: string
+  characters: DraftCharacter[]
+}
+
+app.post('/api/books', async (c) => {
+  const body = await c.req.parseBody({ all: true })
+  const draft = JSON.parse(String(body.draft ?? '{}')) as DraftUpload
+  if (!draft.idea?.trim()) bad('חסר רעיון לסיפור')
+  if (!(draft.readerAge >= 2 && draft.readerAge <= 6)) bad('חסר גיל הקורא')
+  if (!draft.characters?.length || draft.characters.length > 3) bad('צריך בין דמות אחת לשלוש')
+  const id = randomUUID()
+  const now = new Date().toISOString()
+  const newBook: ServerBook = {
+    id,
+    draftId: String(draft.draftId ?? ''),
+    createdAt: now,
+    updatedAt: now,
+    readerAge: draft.readerAge,
+    vocalized: draft.vocalized !== false,
+    generationPreference: draft.generationPreference === 'direct' ? 'direct' : 'suggestions',
+    idea: draft.idea.trim().slice(0, 5000),
+    theme: (draft.theme ?? '').trim().slice(0, 300),
+    stage: 'characters',
+    characters: [],
+    ideas: [],
+    title: '',
+    titleVocalized: '',
+    outfits: {},
+    cover: null,
+    pages: [],
+    job: null,
+    order: null,
+    costs: { images: 0, judgeCalls: 0, textCalls: 0, usd: 0 },
+  }
+  await createBook(newBook)
+  for (const ch of draft.characters) {
+    if (!ch.name?.trim()) bad('לכל דמות צריך שם')
+    const files = ([] as unknown[]).concat(body[`photo:${ch.id}`] ?? []).filter((f): f is File => f instanceof File)
+    if (!files.length) bad(`חסרה תמונה של ${ch.name}`)
+    const photoIds: string[] = []
+    for (const f of files.slice(0, 4)) {
+      const resized = await sharp(Buffer.from(await f.arrayBuffer()))
+        .rotate()
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 90 })
+        .toBuffer()
+        .catch(() => bad(`לא הצלחנו לקרוא את התמונה ${f.name}`))
+      photoIds.push(await saveImage(id, resized))
+    }
+    newBook.characters.push({
+      id: ch.id,
+      role: ch.role === 'protagonist' ? 'protagonist' : 'supporting',
+      name: ch.name.trim().slice(0, 40),
+      kind: ch.kind ?? 'child',
+      pronouns: ch.pronouns ?? null,
+      appearanceNotes: (ch.appearanceNotes ?? '').slice(0, 1000),
+      identifyingFeatures: (ch.identifyingFeatures ?? []).slice(0, 10),
+      clothing: ch.clothing === 'keep-reference' ? 'keep-reference' : 'story-appropriate',
+      photoIds,
+      description: '',
+      status: 'generating',
+      candidates: [],
+      rounds: 0,
+      approvedImageId: null,
+      feedback: '',
+      error: null,
+    })
+  }
+  await updateBook(id, (b) => {
+    b.characters = newBook.characters
+  })
+  const started = await pipeline.startPortraits(
+    id,
+    newBook.characters.map((ch) => ch.id),
+  )
+  return c.json(started)
+})
+
+/** Light list for "My books" (the demo has one customer, so it shows every book). */
+app.get('/api/books', async (c) =>
+  c.json(
+    (await listBooks()).map((b) => ({
+      id: b.id,
+      draftId: b.draftId,
+      title: b.title,
+      titleVocalized: b.titleVocalized,
+      stage: b.stage,
+      createdAt: b.createdAt,
+      names: b.characters.map((x) => x.name),
+      coverImageId: b.cover?.illustration.imageId ?? b.characters[0]?.approvedImageId ?? b.characters[0]?.photoIds[0] ?? null,
+      order: b.order ? { number: b.order.number, status: b.order.status } : null,
+    })),
+  ),
+)
+
+app.get('/api/books/:id', async (c) => c.json(await book(c)))
+
+app.get('/api/books/:id/images/:imageId', async (c) => {
+  const data = await readImage(c.req.param('id'), c.req.param('imageId'))
+  return c.body(new Uint8Array(data), 200, {
+    'Content-Type': c.req.param('imageId').endsWith('.png') ? 'image/png' : 'image/jpeg',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  })
+})
+
+app.post('/api/books/:id/characters/:cid/redo', async (c) => {
+  const b = await book(c)
+  assertEditable(b)
+  if (b.stage !== 'characters' && b.stage !== 'story') bad('אחרי שהסיפור נכתב לא מחליפים דמות')
+  const { feedback = '' } = await c.req.json<{ feedback?: string }>().catch(() => ({} as Record<string, never>))
+  if (!b.characters.some((x) => x.id === c.req.param('cid'))) throw new NotFound()
+  return c.json(await pipeline.startPortraits(b.id, [c.req.param('cid')], feedback.slice(0, 500)))
+})
+
+app.post('/api/books/:id/characters/:cid/approve', async (c) => {
+  const b = await book(c)
+  assertEditable(b)
+  if (b.stage !== 'characters' && b.stage !== 'story') bad('כבר מאוחר מדי לשנות')
+  const { imageId } = await c.req.json<{ imageId: string }>()
+  return c.json(await pipeline.approvePortrait(b.id, c.req.param('cid'), imageId))
+})
+
+app.post('/api/books/:id/ideas', async (c) => {
+  const b = await book(c)
+  if (b.stage !== 'story') bad('קודם מאשרים את הדמויות')
+  return c.json(await pipeline.startIdeas(b.id))
+})
+
+app.post('/api/books/:id/story', async (c) => {
+  const b = await book(c)
+  if (b.stage !== 'story') bad('קודם מאשרים את הדמויות')
+  const { direction = '', notes = '' } = await c.req.json<{ direction?: string; notes?: string }>().catch(() => ({} as Record<string, never>))
+  return c.json(await pipeline.startStory(b.id, direction.slice(0, 1000), notes.slice(0, 2000)))
+})
+
+app.post('/api/books/:id/pages/:pid/text', async (c) => {
+  const b = await book(c)
+  assertEditable(b)
+  if (b.stage !== 'review') bad('אפשר לערוך אחרי שהספר מוכן')
+  const { text, mode } = await c.req.json<{ text: string; mode: 'preserve-rest' | 'revise-rest' }>()
+  if (!text?.trim()) bad('הטקסט ריק')
+  return c.json(await pipeline.startEdit(b.id, c.req.param('pid'), text.trim().slice(0, 1500), mode === 'revise-rest' ? 'revise-rest' : 'preserve-rest'))
+})
+
+app.post('/api/books/:id/pages/:pid/redraw', async (c) => {
+  const b = await book(c)
+  assertEditable(b)
+  if (b.stage !== 'review') bad('אפשר לצייר מחדש אחרי שהספר מוכן')
+  const { note = '' } = await c.req.json<{ note?: string }>().catch(() => ({} as Record<string, never>))
+  return c.json(await pipeline.startIllustrate(b.id, [c.req.param('pid')], note.slice(0, 500)))
+})
+
+app.post('/api/books/:id/pages/:pid/choose', async (c) => {
+  const b = await book(c)
+  assertEditable(b)
+  const { imageId } = await c.req.json<{ imageId: string }>()
+  return c.json(await pipeline.chooseAttempt(b.id, c.req.param('pid'), imageId))
+})
+
+/** Retry a failed job: whatever stage the book is stuck in. */
+app.post('/api/books/:id/retry', async (c) => {
+  const b = await book(c)
+  if (b.stage === 'characters') {
+    const ids = b.characters.filter((x) => x.status === 'failed' || x.status === 'generating').map((x) => x.id)
+    return c.json(ids.length ? await pipeline.startPortraits(b.id, ids) : b)
+  }
+  if (b.stage === 'writing') {
+    await updateBook(b.id, (x) => {
+      x.stage = 'story'
+    })
+    return c.json(await pipeline.startStory(b.id, '', ''))
+  }
+  const missing = [b.cover, ...b.pages].filter((p) => p && p.illustration.status !== 'ready').map((p) => p!.id)
+  if (missing.length) {
+    const started = await pipeline.startIllustrate(b.id, missing, '')
+    if (b.stage === 'illustrating') await updateBook(b.id, (x) => void (x.stage = 'review'))
+    return c.json(started)
+  }
+  if (b.stage === 'illustrating') return c.json(await updateBook(b.id, (x) => void (x.stage = 'review')))
+  return c.json(b)
+})
+
+// ---------------- order (demo checkout, nobody is charged) ----------------
+
+app.post('/api/books/:id/order', async (c) => {
+  const b = await book(c)
+  if (b.order && b.order.status !== 'returned-to-customer') bad('הספר כבר הוזמן')
+  if (b.stage !== 'review') bad('הספר עוד לא מוכן להזמנה')
+  if (pipeline.isRunning(b.id)) bad('עוד עובדים על הספר. רגע אחד.')
+  if ([b.cover, ...b.pages].some((p) => !p || p.illustration.status !== 'ready')) bad('יש עמודים בלי איור')
+  const { shipping, copies } = await c.req.json<{ shipping: Shipping; copies: number }>()
+  const s = Object.fromEntries(
+    ['fullName', 'phone', 'email', 'street', 'city', 'zip', 'notes'].map((k) => [k, String(shipping?.[k as keyof Shipping] ?? '').trim().slice(0, 200)]),
+  ) as unknown as Shipping
+  if (!s.fullName || !s.phone || !s.street || !s.city) bad('חסרים פרטי משלוח')
+  const n = Math.min(5, Math.max(1, Math.floor(Number(copies) || 1)))
+  const number = b.order?.number ?? (await nextOrderNumber())
+  const now = new Date().toISOString()
+  return c.json(
+    await updateBook(b.id, (x) => {
+      x.stage = 'ordered'
+      x.order = {
+        number,
+        placedAt: now,
+        shipping: s,
+        copies: n,
+        unitPrice: DEMO_PRICES.unit,
+        shippingPrice: DEMO_PRICES.shipping,
+        total: orderTotal(n),
+        payment: 'demo-no-charge',
+        status: 'awaiting-review',
+        adminNote: '',
+        history: [...(x.order?.history ?? []), { at: now, status: 'awaiting-review', note: 'ההזמנה התקבלה' }],
+      }
+    }),
+  )
+})
+
+// ---------------- admin (Tal's manual review) ----------------
+
+app.use('/api/admin/*', async (c, next) => {
+  if (c.get('role') !== 'admin') return c.json({ error: 'רק למנהל' }, 403)
+  return next()
+})
+
+app.get('/api/admin/books', async (c) => c.json(await listBooks()))
+
+app.post('/api/admin/books/:id/pages/:pid/review', async (c) => {
+  const { verdict, note = '' } = await c.req.json<{ verdict: 'approved' | 'rejected' | null; note?: string }>()
+  return c.json(
+    await updateBook(c.req.param('id'), (b) => {
+      const p = [b.cover, ...b.pages].find((x) => x?.id === c.req.param('pid'))
+      if (!p) throw new NotFound()
+      p.illustration.review = verdict ? { verdict, note: note.slice(0, 500), at: new Date().toISOString() } : null
+    }),
+  )
+})
+
+const ORDER_STATUSES: OrderStatus[] = ['awaiting-review', 'approved-for-print', 'printing', 'shipped', 'returned-to-customer']
+
+app.post('/api/admin/books/:id/order', async (c) => {
+  const { status, note = '' } = await c.req.json<{ status: OrderStatus; note?: string }>()
+  if (!ORDER_STATUSES.includes(status)) bad('סטטוס לא מוכר')
+  return c.json(
+    await updateBook(c.req.param('id'), (b) => {
+      if (!b.order) bad('אין הזמנה')
+      b.order!.status = status
+      b.order!.adminNote = note.slice(0, 1000)
+      b.order!.history.push({ at: new Date().toISOString(), status, note: note.slice(0, 1000) })
+      if (status === 'returned-to-customer') b.stage = 'review'
+    }),
+  )
+})
+
+/** Judge scores next to Tal's verdicts, one row per page try: for tuning the checker later. */
+app.get('/api/admin/review-log.csv', async (c) => {
+  const rows = [['book', 'order', 'page', 'try', 'chosen', 'judge_pass', 'judge_scores', 'judge_extra', 'judge_problems', 'tal_verdict', 'tal_note']]
+  for (const b of await listBooks()) {
+    for (const p of [b.cover, ...b.pages]) {
+      if (!p) continue
+      p.illustration.attempts.forEach((a, i) => {
+        const chosen = a.imageId === p.illustration.imageId
+        rows.push([
+          b.title || b.id,
+          b.order?.number ?? '',
+          p.number === 0 ? 'cover' : String(p.number),
+          String(i + 1),
+          chosen ? 'yes' : '',
+          a.judge ? String(a.judge.pass) : '',
+          a.judge ? Object.entries(a.judge.scores).map(([k, v]) => `${k}:${v}`).join(' ') : '',
+          a.judge?.extra.join('; ') ?? '',
+          a.judge?.problems ?? '',
+          chosen ? (p.illustration.review?.verdict ?? '') : '',
+          chosen ? (p.illustration.review?.note ?? '') : '',
+        ])
+      })
+    }
+  }
+  const csv = '﻿' + rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')).join('\n')
+  return c.body(csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="review-log.csv"' })
+})
+
+// ---------------- website ----------------
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+  '.md': 'text/plain; charset=utf-8',
+}
+
+app.get('*', async (c) => {
+  const rel = decodeURIComponent(new URL(c.req.url).pathname).replace(/^\/+/, '') || 'index.html'
+  const file = path.join(DIST, path.normalize(rel))
+  if (!file.startsWith(DIST)) return c.notFound()
+  try {
+    const data = await fs.readFile(file)
+    const ext = path.extname(file)
+    return c.body(new Uint8Array(data), 200, {
+      'Content-Type': TYPES[ext] ?? 'application/octet-stream',
+      'Cache-Control': rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    })
+  } catch {
+    const index = await fs.readFile(path.join(DIST, 'index.html')).catch(() => null)
+    return index ? c.html(index.toString()) : c.text('Run "npm run build" first.', 404)
+  }
+})
+
+await fs.mkdir(config.dataDir, { recursive: true })
+await pipeline.recoverInterrupted()
+serve({ fetch: app.fetch, port: config.port }, () => {
+  console.log(
+    `BookMoi on http://localhost:${config.port}  mode=${config.mode}  text=${textProvider()}  data=${config.dataDir}` +
+      (config.demoPassword ? '' : '  (no DEMO_PASSWORD: open to anyone, local use only)'),
+  )
+})

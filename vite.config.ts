@@ -5,4 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // During "npm run dev", send /api calls to the local server (npm start, port 8787).
+  server: { proxy: { '/api': 'http://localhost:8787' } },
 })

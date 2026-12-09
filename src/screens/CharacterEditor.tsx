@@ -128,8 +128,8 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
             התמונות של {label}
           </h2>
           <p className="char-lede">
-            3 עד 5 תמונות ברורות של הפנים, באור יום, מכמה זוויות. ככל שהתמונות ברורות יותר, הדמות בספר תהיה דומה
-            יותר.
+            תמונה אחת ברורה של הפנים, באור יום, מספיקה. אם יש, הוסיפו עוד תמונה של כל הגוף. התמונה הראשונה היא תמונת
+            הפנים הראשית.
           </p>
 
           {character.photos.length > 0 && (
@@ -284,7 +284,7 @@ export function CharacterEditor({ editor, character, onRemove }: Props) {
           </div>
 
           <p className="char-note">
-            בשלב הבא נצייר את {label} ותאשרו את הדמות לפני שמתחילים את הספר. התמונות נשמרות בדפדפן שלכם בלבד.
+            בשלב הבא נצייר את {label} ותאשרו את הדמות לפני שמתחילים את הספר. עד אז התמונות נשמרות רק בדפדפן שלכם.
           </p>
           {onRemove && (
             <button type="button" className="link-btn link-danger remove-char" onClick={onRemove}>

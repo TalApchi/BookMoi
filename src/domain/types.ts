@@ -136,4 +136,6 @@ export interface BookProject {
   /** Future milestone. */
   pages: BookPage[]
   printFormat: PrintFormat
+  /** Set once the parent pressed "create": the book now lives on the server under this id. */
+  serverBookId: string | null
 }

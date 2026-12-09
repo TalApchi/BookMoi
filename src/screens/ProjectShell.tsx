@@ -2,7 +2,7 @@ import { displayTitle } from '../domain/project'
 import { useProjectEditor } from '../hooks/useProjectEditor'
 import { paths, type BookSection } from '../routing/router'
 import { BookNav } from '../ui/BookNav'
-import { StorageNotice } from '../ui/Notice'
+import { Notice, StorageNotice } from '../ui/Notice'
 import { SaveStatus } from '../ui/SaveStatus'
 import { BookSetup } from './BookSetup'
 import { Characters } from './Characters'
@@ -61,8 +61,32 @@ export function ProjectShell({ id, section, focus }: { id: string; section: Book
           }
         />
       )}
-      {section === 'setup' && <BookSetup editor={editor} />}
-      {section === 'characters' && <Characters editor={editor} focus={focus} />}
+      {project.serverBookId && section !== 'overview' && (
+        <Notice
+          tone="info"
+          title="הטיוטה נעולה כי הספר כבר נוצר ממנה"
+          action={
+            <>
+              <a className="btn btn-primary btn-sm" href={paths.made(project.serverBookId, 'characters')}>
+                המשך לספר
+              </a>{' '}
+              <button
+                type="button"
+                className="btn btn-quiet btn-sm"
+                onClick={() => editor.update((p) => ({ ...p, serverBookId: null }))}
+              >
+                לפתוח לעריכה וליצור גרסה חדשה
+              </button>
+            </>
+          }
+        >
+          <p>אפשר לפתוח אותה שוב ולשלוח גרסה חדשה. הספר שכבר נוצר יישאר כמו שהוא.</p>
+        </Notice>
+      )}
+      <fieldset className="lock-fieldset" disabled={!!project.serverBookId && section !== 'overview'}>
+        {section === 'setup' && <BookSetup editor={editor} />}
+        {section === 'characters' && <Characters editor={editor} focus={focus} />}
+      </fieldset>
       {section === 'overview' && <Overview editor={editor} />}
     </main>
   )

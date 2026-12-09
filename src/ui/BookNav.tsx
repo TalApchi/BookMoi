@@ -28,14 +28,25 @@ export function BookNav({ project, current }: { project: BookProject; current: B
             </li>
           )
         })}
-        <li className="is-later">
-          <span className="step-later">
-            <span className="step-dot" aria-hidden="true">
-              4
+        {project.serverBookId ? (
+          <li>
+            <a href={paths.made(project.serverBookId, 'characters')}>
+              <span className="step-dot" aria-hidden="true">
+                4
+              </span>
+              יצירה
+            </a>
+          </li>
+        ) : (
+          <li className="is-later">
+            <span className="step-later">
+              <span className="step-dot" aria-hidden="true">
+                4
+              </span>
+              יצירה
             </span>
-            יצירה <span className="step-soon">(בקרוב)</span>
-          </span>
-        </li>
+          </li>
+        )}
       </ol>
     </nav>
   )

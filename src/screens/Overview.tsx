@@ -2,7 +2,10 @@ import { characterLabel, protagonistOf, readiness, supportingOf } from '../domai
 import { AGE_HINTS, CLOTHING_LABELS, GENERATION_LABELS, KIND_LABELS, PRONOUN_LABELS } from '../domain/labels'
 import type { Character } from '../domain/types'
 import type { ProjectEditor } from '../hooks/useProjectEditor'
-import { paths } from '../routing/router'
+import { navigate, paths } from '../routing/router'
+import { useState } from 'react'
+import { createFromDraft } from '../api/createFromDraft'
+import { Notice } from '../ui/Notice'
 import { Photo } from '../ui/Photo'
 
 function Missing() {
@@ -81,6 +84,22 @@ function CharacterSummary({ character, editor }: { character: Character; editor:
 
 export function Overview({ editor }: { editor: ProjectEditor }) {
   const { project } = editor
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+
+  async function send() {
+    setSending(true)
+    setSendError(null)
+    try {
+      const book = await createFromDraft(project)
+      editor.update((p) => ({ ...p, serverBookId: book.id }))
+      await editor.saveNow()
+      navigate(paths.made(book.id, 'characters'))
+    } catch (e) {
+      setSendError((e as Error).message)
+      setSending(false)
+    }
+  }
   const { settings, brief } = project
   const items = readiness(project)
   const required = items.filter((i) => !i.soft)
@@ -150,44 +169,60 @@ export function Overview({ editor }: { editor: ProjectEditor }) {
 
       <section className="summary-section next-milestone" aria-labelledby="sum-next">
         <h2 id="sum-next">יצירת הספר</h2>
-        <p className="milestone-flag">בפיתוח · יחובר בשלב הבא</p>
-        <p>
-          כאן ייכתב הסיפור ויאוירו העמודים. היצירה עדיין לא מחוברת, אז שום דבר לא נשלח לבינה מלאכותית, להדפסה או לתשלום. בשלב
-          הבא יתווספו:
-        </p>
-        <ol className="next-steps">
-          <li>
-            {settings.generationPreference === 'suggestions' ? 'כמה כיווני סיפור לבחירה' : 'טיוטת טקסט מלאה'}, מנוקדת ומותאמת
-            לגיל.
-          </li>
-          <li>דיוקן של כל דמות לאישור שלכם, לפני שמאיירים עמוד אחד. הדיוקן המאושר ישמש בכל האיורים.</li>
-          <li>עריכת עמודים: שינוי עמוד אחד בלבד, או בקשה שהמשך העלילה יתעדכן בהתאם.</li>
-        </ol>
-
-        <div className="readiness" aria-labelledby="ready-h">
-          <h3 id="ready-h">
-            {missing.length === 0 ? 'הטיוטה מוכנה לשלב היצירה' : `חסרים עוד ${missing.length} פרטים לפני היצירה`}
-          </h3>
-          <ul>
-            {items.map((item) => (
-              <li key={item.id} className={item.done ? 'is-done' : item.soft ? 'is-soft' : 'is-missing'}>
-                <span className="sr-only">{item.done ? 'הושלם: ' : item.soft ? 'המלצה: ' : 'חסר: '}</span>
-                {item.done ? (
-                  item.label
-                ) : (
-                  <a href={paths.book(project.id, item.section)}>{item.label}</a>
-                )}
+        {project.serverBookId ? (
+          <>
+            <p>הספר כבר נוצר מהטיוטה הזו. ממשיכים משם: אישור הדמויות, הסיפור והאיורים.</p>
+            <a className="btn btn-primary" href={paths.made(project.serverBookId, 'characters')}>
+              המשך לספר
+            </a>
+          </>
+        ) : (
+          <>
+            <p>כשלוחצים, התמונות והטקסט עוברים לשרת שלנו ושם קורים הקסמים, לפי הסדר:</p>
+            <ol className="next-steps">
+              <li>מציירים 4 אפשרויות לכל דמות, ואתם בוחרים את הדומה ביותר. בלי אישור שלכם לא מאיירים אף עמוד.</li>
+              <li>
+                {settings.generationPreference === 'suggestions' ? 'כמה כיווני סיפור לבחירה, ואז ' : ''}טיוטה מלאה, מנוקדת ומותאמת
+                לגיל {settings.readerAge ?? ''}.
               </li>
-            ))}
-          </ul>
-        </div>
+              <li>כל העמודים מאוירים. אפשר לערוך טקסט, לבקש ציור מחדש, ורק אז להזמין.</li>
+            </ol>
 
-        <button type="button" className="btn btn-primary" disabled aria-describedby="gen-why">
-          יצירת הספר
-        </button>
-        <p className="field-hint" id="gen-why">
-          הכפתור יופעל כשיצירת הסיפור והאיורים תחובר.
-        </p>
+            <div className="readiness" aria-labelledby="ready-h">
+              <h3 id="ready-h">
+                {missing.length === 0 ? 'הטיוטה מוכנה ליצירה' : `חסרים עוד ${missing.length} פרטים לפני היצירה`}
+              </h3>
+              <ul>
+                {items.map((item) => (
+                  <li key={item.id} className={item.done ? 'is-done' : item.soft ? 'is-soft' : 'is-missing'}>
+                    <span className="sr-only">{item.done ? 'הושלם: ' : item.soft ? 'המלצה: ' : 'חסר: '}</span>
+                    {item.done ? item.label : <a href={paths.book(project.id, item.section)}>{item.label}</a>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {sendError && (
+              <Notice tone="error" title="לא הצלחנו להתחיל">
+                <p>{sendError}</p>
+              </Notice>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              disabled={missing.length > 0 || sending}
+              aria-describedby="gen-why"
+              onClick={() => void send()}
+            >
+              {sending ? 'שולחים את התמונות…' : 'יצירת הספר'}
+            </button>
+            <p className="field-hint" id="gen-why">
+              {missing.length > 0
+                ? 'הכפתור ייפתח כשכל הפרטים יושלמו.'
+                : 'אחרי הלחיצה הטיוטה ננעלת, כדי שהספר והטיוטה לא יתפצלו. התשלום רק בסוף, ובגרסת הדמו אין חיוב בכלל.'}
+            </p>
+          </>
+        )}
       </section>
     </div>
   )

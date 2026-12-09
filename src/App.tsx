@@ -1,13 +1,38 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { api, LOGIN_EVENT, type Me } from './api/client'
 import { useRoute } from './routing/router'
+import { AdminBook } from './screens/admin/AdminBook'
+import { AdminList } from './screens/admin/AdminList'
+import { Login } from './screens/Login'
+import { MadeShell } from './screens/made/MadeShell'
 import { Home } from './screens/Home'
 import { MyBooks } from './screens/MyBooks'
 import { ProjectShell } from './screens/ProjectShell'
 import { AppHeader } from './ui/AppHeader'
 
+type Session = { status: 'checking' } | { status: 'login' } | { status: 'in'; me: Me } | { status: 'offline' }
+
 export default function App() {
   const route = useRoute()
-  const routeKey = route.name === 'book' ? `${route.id}/${route.section}` : route.name
+  const routeKey =
+    route.name === 'book' || route.name === 'made' ? `${route.id}/${route.section}` : route.name === 'admin-book' ? route.id : route.name
+  const [session, setSession] = useState<Session>({ status: 'checking' })
+
+  const check = useCallback(async () => {
+    try {
+      const me = await api<Me | { role: null }>('me')
+      setSession(me.role ? { status: 'in', me: me as Me } : { status: 'login' })
+    } catch (e) {
+      const status = (e as { status?: number }).status
+      setSession(status === 401 ? { status: 'login' } : { status: 'offline' })
+    }
+  }, [])
+  useEffect(() => {
+    void check()
+    const onLogin = () => setSession({ status: 'login' })
+    window.addEventListener(LOGIN_EVENT, onLogin)
+    return () => window.removeEventListener(LOGIN_EVENT, onLogin)
+  }, [check])
 
   // On every page change: move focus to the page heading so keyboard and
   // screen-reader users start at the top of the new screen.
@@ -16,15 +41,28 @@ export default function App() {
     window.scrollTo(0, 0)
     const id = window.setTimeout(() => document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true }), 60)
     return () => window.clearTimeout(id)
-  }, [routeKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [routeKey, session.status]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (session.status === 'checking') return null
+  if (session.status === 'login') return <Login onDone={() => void check()} />
+  const me = session.status === 'in' ? session.me : null
+  const isAdmin = me?.role === 'admin'
 
   return (
     <>
-      <AppHeader route={route} />
+      <AppHeader route={route} me={me} />
+      {me?.mode === 'mock' && (
+        <p className="mock-banner" role="note">
+          מצב בדיקה: הציורים והסיפור הם דמה, בלי בינה מלאכותית ובלי עלות.
+        </p>
+      )}
       {route.name === 'home' && <Home />}
       {route.name === 'books' && <MyBooks />}
       {/* key: a different project gets a fresh editor; switching steps keeps the same one. */}
       {route.name === 'book' && <ProjectShell key={route.id} id={route.id} section={route.section} focus={route.focus} />}
+      {route.name === 'made' && <MadeShell key={route.id} id={route.id} section={route.section} />}
+      {route.name === 'admin' && (isAdmin ? <AdminList /> : <NoAccess />)}
+      {route.name === 'admin-book' && (isAdmin ? <AdminBook key={route.id} id={route.id} /> : <NoAccess />)}
       {route.name === 'not-found' && (
         <main id="main" className="page">
           <h1 tabIndex={-1}>הדף לא נמצא</h1>
@@ -34,5 +72,13 @@ export default function App() {
         </main>
       )}
     </>
+  )
+}
+
+function NoAccess() {
+  return (
+    <main id="main" className="page">
+      <h1 tabIndex={-1}>הדף הזה רק למנהל</h1>
+    </main>
   )
 }
