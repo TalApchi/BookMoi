@@ -66,11 +66,17 @@ const CRAFT =
   `- Read-aloud rhythm: short lines, varied sentence length, words that are fun to say. Light rhyme only if it sounds natural; never force a rhyme.\n` +
   `- Every spread is a different visual moment (new place, action or emotion) so the illustrations never repeat.\n`
 
+const AMOUNT_GUIDE: Record<string, string> = {
+  less: ' The parent asked for LESS text: about half of that per page (one short sentence is fine), let the pictures carry the story.',
+  normal: '',
+  more: ' The parent asked for MORE text: about one and a half times that per page, with more dialogue and description, still read-aloud friendly.',
+}
+
 export function storySystem(book: ServerBook): string {
   return (
     `You are an award-winning Israeli children's author writing an original personalized picture book in Hebrew for a ${book.readerAge}-year-old. ` +
     `Write natural, warm, modern Israeli Hebrew (not translated-sounding), age-appropriate, kind, never scary beyond a gentle moment of tension, ` +
-    `with a comforting ending. ${AGE_GUIDE[book.readerAge] ?? AGE_GUIDE[4]}.\n${CRAFT}` +
+    `with a comforting ending. ${AGE_GUIDE[book.readerAge] ?? AGE_GUIDE[4]}.${AMOUNT_GUIDE[book.textAmount ?? 'normal'] ?? ''}\n${CRAFT}` +
     `Use each character's correct grammatical gender everywhere. ` +
     (book.vocalized
       ? `For every Hebrew text also give a fully vocalized version (ניקוד מלא, as printed in Israeli picture books): every letter that takes a vowel gets its niqqud, ` +

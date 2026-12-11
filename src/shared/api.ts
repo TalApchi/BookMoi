@@ -164,8 +164,12 @@ export interface ServerBook {
   order: Order | null
   /** Redraws the parent asked for before paying (capped, they cost real money). */
   previewRedraws?: number
+  /** How much text per page, relative to what suits the reader's age. */
+  textAmount?: TextAmount
   costs: CostLog
 }
+
+export type TextAmount = 'less' | 'normal' | 'more'
 
 /** Free redraws before payment. */
 export const PREVIEW_REDRAWS = 3
