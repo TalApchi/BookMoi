@@ -300,7 +300,12 @@ app.post('/api/books/:id/ideas', async (c) => {
 app.post('/api/books/:id/story', async (c) => {
   const b = await book(c)
   if (b.stage !== 'story') bad('קודם מאשרים את הדמויות')
-  const { direction = '', notes = '' } = await c.req.json<{ direction?: string; notes?: string }>().catch(() => ({} as Record<string, never>))
+  const { direction = '', notes = '', textAmount = 'normal' } = await c.req
+    .json<{ direction?: string; notes?: string; textAmount?: string }>()
+    .catch(() => ({} as Record<string, never>))
+  await updateBook(b.id, (x) => {
+    x.textAmount = textAmount === 'less' || textAmount === 'more' ? textAmount : 'normal'
+  })
   return c.json(await pipeline.startStory(b.id, direction.slice(0, 1000), notes.slice(0, 2000)))
 })
 

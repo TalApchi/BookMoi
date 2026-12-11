@@ -64,7 +64,8 @@ export function JobBar({ book, accept, hint }: { book: ServerBook; accept: Accep
       <p className="job-msg">
         <span className="job-spinner" aria-hidden="true" />
         {job.message}
-        {job.total > 1 && (
+        {/* "3 of 5" on the story job reads like "the book has 5 pages": the bar alone says enough there. */}
+        {job.total > 1 && job.kind !== 'story' && (
           <span className="muted">
             {' '}
             · {job.done} מתוך {job.total}
