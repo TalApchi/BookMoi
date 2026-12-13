@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { isLocked, type ServerBook, type TextAmount } from "../../shared/api";
 
 const AMOUNTS: { value: TextAmount; label: string; hint: string }[] = [
-  { value: "less", label: "פחות מלל", hint: "משפט קצר בעמוד, האיורים מספרים" },
+  { value: "less", label: "פחות מלל", hint: "שורה או שתיים בעמוד, האיורים מספרים" },
   { value: "normal", label: "רגיל", hint: "מומלץ לגיל" },
   { value: "more", label: "יותר מלל", hint: "יותר דיאלוגים ותיאורים" },
 ];

@@ -30,12 +30,14 @@ export function portraitGridPrompt(c: ServerCharacter, photoCount: number): stri
   )
 }
 
+// Words per page (Tal, 13.12.2026): less than the first research-based version, which read heavy,
+// but more than the very first demo's line and a half. A hard cap, because models tend to write up to the limit.
 const AGE_GUIDE: Record<number, string> = {
-  2: '1-2 very short sentences per page (at most ~12 words), lots of repetition, sounds and simple everyday words',
-  3: '1-2 short sentences per page (at most ~20 words), repetition and a gentle rhythm',
-  4: '2-3 sentences per page (at most ~30 words), a simple clear plot with one small problem that gets solved',
-  5: '2-4 sentences per page (at most ~40 words), a clear plot, some dialogue, a little humor',
-  6: '3-5 sentences per page (at most ~55 words), richer vocabulary, dialogue and a satisfying twist',
+  2: 'about 6 words per page and NEVER more than 8 (two very short rhyming lines), lots of repetition, sounds and simple everyday words',
+  3: 'about 10 words per page and NEVER more than 12 (two short rhyming lines), repetition and a gentle rhythm',
+  4: 'about 13 words per page and NEVER more than 16 (two rhyming lines, sometimes four very short ones), a simple clear plot with one small problem that gets solved',
+  5: 'about 18 words per page and NEVER more than 22 (two to four rhyming lines), a clear plot, a bit of dialogue, a little humor',
+  6: 'about 24 words per page and NEVER more than 30 (four rhyming lines), richer vocabulary, dialogue and a satisfying twist',
 }
 
 export function castForStory(book: ServerBook): string {
@@ -63,13 +65,17 @@ const CRAFT =
   `- Concrete, sensory, specific details from the parent's idea and the characters' real quirks (a pet's habit, a toy's look). ` +
   `Supporting characters have personality and do things, not just tag along.\n` +
   `- Humor kids get: silly surprises, a character misunderstanding something, an animal doing a human thing.\n` +
-  `- Read-aloud rhythm: short lines, varied sentence length, words that are fun to say. Light rhyme only if it sounds natural; never force a rhyme.\n` +
+  `- RHYMING VERSE (Tal, 13.12.2026), like the classic Hebrew picture books (מעשה בחמישה בלונים, אליעזר והגזר, ספרי לאה גולדברג ומרים ילן-שטקליס): ` +
+  `each page is short lines that rhyme in pairs (AABB), one line per row (separate lines with \\n), with a steady beat that is fun to read aloud. ` +
+  `Rhyme on the last stressed syllable the way Israelis hear it (גזר / חזר, בית / זית, כדור / סגור), not just the same last letter. ` +
+  `The rhyme serves the story: correct, natural Hebrew grammar and the right word always come first, never a made-up or archaic word for the sake of a rhyme. ` +
+  `The refrain rhymes too.\n` +
   `- Every spread is a different visual moment (new place, action or emotion) so the illustrations never repeat.\n`
 
 const AMOUNT_GUIDE: Record<string, string> = {
-  less: ' The parent asked for LESS text: about half of that per page (one short sentence is fine), let the pictures carry the story.',
+  less: ' The parent asked for LESS text: about half of that per page (one short rhyming couplet or a single line is fine), let the pictures carry the story.',
   normal: '',
-  more: ' The parent asked for MORE text: about one and a half times that per page, with more dialogue and description, still read-aloud friendly.',
+  more: ' The parent asked for MORE text: about one and a half times that per page (more rhyming lines), with more dialogue and description, still read-aloud friendly.',
 }
 
 export function storySystem(book: ServerBook): string {
@@ -159,7 +165,7 @@ export function revisePrompt(book: ServerBook, pageIndex: number, newText: strin
     `Characters:\n${castForStory(book)}\n\nThe book so far:\n${storyDump(book)}\n\n` +
     `The parent rewrote page ${pageIndex + 1} to this text (plain Hebrew):\n"""${newText}"""\n` +
     `Keep the parent's words exactly (fix only obvious typos). Then rewrite the following ${after} pages so the plot continues naturally from the change ` +
-    `(same number of pages, same style and length per page; keep pages that still fit as they are). ` +
+    `(same number of pages, same style and length per page, in the same rhyming verse; keep pages that still fit as they are). ` +
     `Return the edited page first and then the ${after} following pages: ${after + 1} pages in total. ` +
     `For each returned page set scene_changed to true if its picture must change.`
   )
