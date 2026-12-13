@@ -8,6 +8,7 @@ import { MadeShell } from './screens/made/MadeShell'
 import { Home } from './screens/Home'
 import { MyBooks } from './screens/MyBooks'
 import { ProjectShell } from './screens/ProjectShell'
+import { SampleBookScreen } from './screens/public/SampleBookScreen'
 import { AppHeader } from './ui/AppHeader'
 
 type Session = { status: 'checking' } | { status: 'login' } | { status: 'in'; me: Me } | { status: 'offline' }
@@ -15,7 +16,7 @@ type Session = { status: 'checking' } | { status: 'login' } | { status: 'in'; me
 export default function App() {
   const route = useRoute()
   const routeKey =
-    route.name === 'book' || route.name === 'made' ? `${route.id}/${route.section}` : route.name === 'admin-book' ? route.id : route.name
+    route.name === 'book' || route.name === 'made' ? `${route.id}/${route.section}` : route.name === 'admin-book' ? route.id : route.name === 'sample' ? `sample/${route.slug}` : route.name
   const [session, setSession] = useState<Session>({ status: 'checking' })
 
   const check = useCallback(async () => {
@@ -44,7 +45,10 @@ export default function App() {
   }, [routeKey, session.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (session.status === 'checking') return null
-  if (session.status === 'login') return <Login onDone={() => void check()} />
+  // Public pages: anyone may look at the homepage and the sample books (and Google may index them).
+  // Making a book still needs the beta password, because every book costs real money to draw.
+  const isPublic = route.name === 'home' || route.name === 'sample'
+  if (session.status === 'login' && !isPublic) return <Login onDone={() => void check()} />
   const me = session.status === 'in' ? session.me : null
   const isAdmin = me?.role === 'admin'
 
@@ -62,6 +66,7 @@ export default function App() {
         </p>
       )}
       {route.name === 'home' && <Home />}
+      {route.name === 'sample' && <SampleBookScreen key={route.slug} slug={route.slug} />}
       {route.name === 'books' && <MyBooks />}
       {/* key: a different project gets a fresh editor; switching steps keeps the same one. */}
       {route.name === 'book' && <ProjectShell key={route.id} id={route.id} section={route.section} focus={route.focus} />}

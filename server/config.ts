@@ -11,6 +11,10 @@ export const config = {
   port: num(env.PORT, 8787),
   /** Where books, photos and illustrations are saved. On Railway: the volume mount path. */
   dataDir: path.resolve(env.DATA_DIR || env.RAILWAY_VOLUME_MOUNT_PATH || './data'),
+  /** The public address once there is a real domain, e.g. https://bookmoi.co.il (used by Google: sitemap, link previews). */
+  siteUrl: env.SITE_URL || '',
+  /** The code Google Search Console gives for the "HTML tag" check (only the content="..." part). */
+  googleVerification: env.GOOGLE_SITE_VERIFICATION || '',
   /** Password for the whole demo site. Empty = no login (local development only). */
   demoPassword: env.DEMO_PASSWORD || '',
   /** Password that also opens the admin (manual review) screens. Defaults to the demo password. */

@@ -21,8 +21,10 @@ export function Login({ onDone }: { onDone: () => void }) {
   return (
     <main id="main" className="page login-page">
       <form className="login-card" onSubmit={(e) => void submit(e)}>
-        <h1 tabIndex={-1}>BookMoi · גרסת דמו</h1>
-        <p className="lede">האתר עוד פרטי. הסיסמה אצל טל.</p>
+        <h1 tabIndex={-1}>כניסה למתנסים</h1>
+        <p className="lede">
+          יצירת ספרים פתוחה בינתיים רק לקבוצה קטנה. אין לכם סיסמה? <a href="#/">השאירו מייל בדף הבית</a> ונזמין אתכם.
+        </p>
         <div className="field">
           <label htmlFor="pw">סיסמה</label>
           <input id="pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} dir="ltr" />

@@ -14,6 +14,7 @@ export type Route =
   | { name: 'books' }
   | { name: 'book'; id: string; section: BookSection; focus: string | null }
   | { name: 'made'; id: string; section: MadeSection }
+  | { name: 'sample'; slug: string }
   | { name: 'admin' }
   | { name: 'admin-book'; id: string }
   | { name: 'not-found' }
@@ -33,6 +34,7 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'b' && parts[1] && MADE_SECTIONS.includes(parts[2] as MadeSection) && parts.length === 3) {
     return { name: 'made', id: parts[1], section: parts[2] as MadeSection }
   }
+  if (parts[0] === 'sample' && parts[1] && parts.length === 2) return { name: 'sample', slug: parts[1] }
   if (parts[0] === 'admin' && parts.length === 1) return { name: 'admin' }
   if (parts[0] === 'admin' && parts[1] && parts.length === 2) return { name: 'admin-book', id: parts[1] }
   return { name: 'not-found' }
@@ -44,6 +46,7 @@ export const paths = {
   book: (id: string, section: BookSection, focus?: string) =>
     `#/book/${id}/${section}${focus ? `?focus=${encodeURIComponent(focus)}` : ''}`,
   made: (id: string, section: MadeSection) => `#/b/${id}/${section}`,
+  sample: (slug: string) => `#/sample/${slug}`,
   admin: () => '#/admin',
   adminBook: (id: string) => `#/admin/${id}`,
 }

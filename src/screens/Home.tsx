@@ -1,9 +1,13 @@
 import { useCreateBook } from '../hooks/useCreateBook'
 import { CompareSlider } from '../ui/CompareSlider'
 import { StorageNotice } from '../ui/Notice'
+import { paths } from '../routing/router'
+import { SAMPLE_BOOKS } from '../samples'
+import { FeedbackForm } from './public/FeedbackForm'
 
 // Relative to the site's base, so it works on any host or sub-path.
 const SAMPLE = `${import.meta.env.BASE_URL}samples`
+const BOOKS = `${SAMPLE}/books`
 
 const STEPS = [
   { title: 'מעלים תמונות', text: 'של הילד, הכלב, סבתא, או כל מי שצריך להיות בסיפור.' },
@@ -113,18 +117,44 @@ export function Home() {
         </ol>
       </section>
 
-      <section id="sample" className="home-sample" aria-labelledby="sample-title" tabIndex={-1}>
-        <h2 id="sample-title" className="sr-only">
-          עמוד לדוגמה
-        </h2>
-        <div className="spread">
-          <div className="spread-text" lang="he">
-            <p>בַּלַּיְלָה, כְּשֶׁכֻּלָּם יָשְׁנוּ, נָפַל כּוֹכָב קָטָן לַגִּנָּה שֶׁל מִיקָה.</p>
-            <p>שׁוֹקוֹ נָבַח פַּעַם אַחַת, בְּשֶׁקֶט, כְּדֵי לֹא לְהָעִיר אֶת אַבָּא.</p>
-          </div>
-          <img src={`${SAMPLE}/spread.jpg`} alt="איור לדוגמה: ילדה וכלב מוצאים כוכב קטן בגינה בלילה" />
+      <section id="sample" className="home-samples" aria-labelledby="sample-title" tabIndex={-1}>
+        <h2 id="sample-title">ספרים לדוגמה. אפשר לדפדף בהם עד הסוף.</h2>
+        <p className="home-samples-lede">
+          כל ספר כאן נוצר במערכת מהתחלה ועד הסוף, בדיוק כמו ספר שתזמינו: אותו סיפור מנוקד, אותם איורים, בלי שום ליטוש ידני. הילדים
+          והחיות בדויים, וגם ה"תמונות" שלהם נוצרו במחשב.
+        </p>
+        <ul className="sample-shelf">
+          {SAMPLE_BOOKS.map((b) => (
+            <li key={b.slug}>
+              <a className="sample-card" href={paths.sample(b.slug)}>
+                <span className="sample-card-cover">
+                  <img src={`${BOOKS}/${b.slug}/${b.cover}`} alt="" loading="lazy" />
+                </span>
+                <span className="sample-card-from" aria-hidden="true">
+                  <img src={`${BOOKS}/${b.slug}/${b.heroPhoto}`} alt="" loading="lazy" />
+                  <span>←</span>
+                  <img src={`${BOOKS}/${b.slug}/${b.heroArt}`} alt="" loading="lazy" />
+                </span>
+                <b className="sample-card-title">{b.title}</b>
+                <span className="sample-card-meta">
+                  {b.cast} · לגילאי {b.age}
+                </span>
+                <span className="sample-card-open">לדפדף בספר ←</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="feedback" className="home-feedback" aria-labelledby="feedback-title" tabIndex={-1}>
+        <div className="home-feedback-copy">
+          <h2 id="feedback-title">האתר עוד בהרצה. נשמח לשמוע מכם.</h2>
+          <p>
+            אנחנו בונים את BookMoi עכשיו, ויצירת ספרים פתוחה בינתיים רק לקבוצה קטנה. ספרו לנו מה חשבתם על הדוגמאות, או השאירו מייל ונזמין
+            אתכם לנסות.
+          </p>
         </div>
-        <p className="sample-label">עמוד לדוגמה מתוך "מיקה והכוכב שנפל לגינה". הילדה והכלב בדויים, והאיור נוצר במערכת שלנו בדיוק כמו בספר אמיתי.</p>
+        <FeedbackForm />
       </section>
 
       <section className="home-cta" aria-labelledby="cta-title">

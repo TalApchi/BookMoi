@@ -5,6 +5,7 @@ import { paths } from '../../routing/router'
 import { Notice } from '../../ui/Notice'
 import { ORDER_STATUS_LABELS } from '../made/OrderStatusView'
 import { STAGE_LABELS, judgeStats } from './adminShared'
+import { FeedbackList } from './FeedbackList'
 
 /** Tal's desk: every book, orders first, with cost and checker numbers. */
 export function AdminList() {
@@ -76,6 +77,7 @@ export function AdminList() {
           </tbody>
         </table>
       )}
+      <FeedbackList />
     </main>
   )
 }

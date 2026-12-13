@@ -25,7 +25,9 @@ BASE_URL=http://localhost:4174/ npm run verify:order               # הזמנה 
 ## הגדרות (משתני סביבה)
 | משתנה | מה זה | ברירת מחדל |
 |---|---|---|
-| `DEMO_PASSWORD` | סיסמה לכל האתר. **חובה באירוח.** בלי סיסמה האתר פתוח לכולם | ריק |
+| `DEMO_PASSWORD` | סיסמת "כניסה למתנסים": נועלת את יצירת הספרים (דף הבית, ספרי הדוגמה וטופס המשוב פתוחים לכולם). **חובה באירוח.** | ריק |
+| `SITE_URL` | הכתובת הציבורית כשיהיה דומיין, למשל `https://bookmoi.co.il` (לגוגל ולתצוגת קישורים). בלי זה: הכתובת שהגולש הגיע ממנה | ריק |
+| `GOOGLE_SITE_VERIFICATION` | הקוד מ-Google Search Console (שיטת HTML tag, רק מה שבתוך content) | ריק |
 | `ADMIN_PASSWORD` | סיסמה שפותחת גם את מסך הניהול | כמו `DEMO_PASSWORD` |
 | `SESSION_SECRET` | מחרוזת אקראית ארוכה לחתימת הכניסה | הסיסמה |
 | `GOOGLE_API_KEY` | ציור (Nano Banana Pro) ובדיקת עמודים | |
@@ -34,6 +36,11 @@ BASE_URL=http://localhost:4174/ npm run verify:order               # הזמנה 
 | `BOOK_PAGES` | כפולות סיפור (טקסט + איור), בלי הכריכה | 12 |
 | `MAX_TRIES` | כמה פעמים לצייר עמוד שנפסל בבדיקה | 3 |
 | `GEN_MODE` | `mock` לדמה, `real` לאמיתי | `real` אם יש מפתח |
+
+## ספרי הדוגמה בדף הבית
+שלושה ספרים מלאים ב-`public/samples/books/`, שנוצרו בצינור האמיתי מ"תמונות" של דמויות בדויות (`scripts/make-sample-photos.ts`),
+והועתקו לאתר עם `node scripts/export-sample-book.ts <DATA_DIR> <book id> <slug>`. הרשימה בדף הבית: `src/samples.ts`.
+ילד אמיתי בדוגמה רק עם אישור בכתב מההורים.
 
 ## מבנה
 | תיקייה | אחריות |
