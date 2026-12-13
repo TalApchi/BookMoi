@@ -22,11 +22,11 @@ export function SampleBookScreen({ slug }: { slug: string }) {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((b: ServerBook) => {
         setBook(b)
-        document.title = `${b.title} · ספר לדוגמה · BookMoi`
+        document.title = `${b.title} · ספר לדוגמה · בדמותי`
       })
       .catch(() => setFailed(true))
     return () => {
-      document.title = 'BookMoi · ספר ילדים אישי ומאויר, עם הילד שלכם בתור הגיבור'
+      document.title = 'בדמותי · ספר ילדים אישי ומאויר, עם הילד שלכם בתור הגיבור'
     }
   }, [slug])
 
