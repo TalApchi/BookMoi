@@ -26,12 +26,15 @@ export function AppHeader({ route, me }: { route: Route; me: Me | null }) {
               איך זה עובד
             </a>
             <a href="#sample" className="nav-quiet" onClick={(e) => scrollToId(e, 'sample')}>
-              ספר לדוגמה
+              ספרים לדוגמה
+            </a>
+            <a href="#feedback" className="nav-quiet" onClick={(e) => scrollToId(e, 'feedback')}>
+              משוב
             </a>
           </>
         )}
         <a href={paths.books()} aria-current={route.name === 'books' ? 'page' : undefined}>
-          הספרים שלי
+          {me ? 'הספרים שלי' : 'כניסה למתנסים'}
         </a>
         {me?.role === 'admin' && (
           <a href={paths.admin()} aria-current={route.name === 'admin' ? 'page' : undefined}>

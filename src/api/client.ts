@@ -48,7 +48,12 @@ export const post = <T = ServerBook>(path: string, json: unknown = {}) => api<T>
 
 /** `original`: the admin screens ask for the unmarked image (the customer screens show what a parent sees, even to Tal). */
 export const bookImage = (bookId: string, imageId: string, original = false) =>
-  `api/books/${bookId}/images/${imageId}${original ? '?original=1' : ''}`
+  bookId.startsWith(SAMPLE_PREFIX)
+    ? `${import.meta.env.BASE_URL}samples/books/${bookId.slice(SAMPLE_PREFIX.length)}/${imageId}`
+    : `api/books/${bookId}/images/${imageId}${original ? '?original=1' : ''}`
+
+/** Homepage sample books are static files in public/samples/books/<slug>, not books on the server. */
+export const SAMPLE_PREFIX = 'sample-'
 
 const busy = (b: ServerBook) =>
   b.job?.status === 'running' ||

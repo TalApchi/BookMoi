@@ -89,8 +89,39 @@ app.post('/api/logout', (c) => {
   return c.json({ ok: true })
 })
 
+// ---------------- feedback (public: anyone who finds the site can write to Tal) ----------------
+
+const FEEDBACK_FILE = () => path.join(config.dataDir, 'feedback.jsonl')
+const feedbackHits = new Map<string, number[]>()
+
+app.post('/api/feedback', async (c) => {
+  const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local'
+  const now = Date.now()
+  const recent = (feedbackHits.get(ip) ?? []).filter((t) => now - t < 3600_000)
+  if (recent.length >= 5) return c.json({ error: 'קיבלנו כבר כמה הודעות ממך. אפשר לנסות שוב בעוד שעה.' }, 429)
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)
+  // A hidden field people never see: bots fill it in.
+  if (String(body.website ?? '')) return c.json({ ok: true })
+  const str = (k: string, max: number) => String(body[k] ?? '').trim().slice(0, max)
+  const entry = {
+    at: new Date().toISOString(),
+    message: str('message', 3000),
+    name: str('name', 80),
+    email: str('email', 120),
+    wantsAccess: body.wantsAccess === true,
+    page: str('page', 100),
+  }
+  if (!entry.message && !entry.wantsAccess) return c.json({ error: 'כתבו לנו משהו קצר, או סמנו שתרצו לנסות.' }, 400)
+  if (entry.wantsAccess && !entry.email) return c.json({ error: 'כדי שנוכל לשלוח לכם גישה, צריך מייל.' }, 400)
+  recent.push(now)
+  feedbackHits.set(ip, recent)
+  await fs.mkdir(config.dataDir, { recursive: true })
+  await fs.appendFile(FEEDBACK_FILE(), JSON.stringify(entry) + '\n')
+  return c.json({ ok: true })
+})
+
 app.use('/api/*', async (c, next) => {
-  if (c.req.path === '/api/login' || c.req.path === '/api/logout') return next()
+  if (c.req.path === '/api/login' || c.req.path === '/api/logout' || c.req.path === '/api/feedback') return next()
   // No password configured = local development: everyone is admin.
   const role = config.demoPassword ? readToken(getCookie(c, COOKIE)) : 'admin'
   // "Am I logged in?" is a normal question, not an error.
@@ -457,6 +488,22 @@ app.post('/api/admin/books/:id/order', async (c) => {
 })
 
 /** Judge scores next to Tal's verdicts, one row per page try: for tuning the checker later. */
+app.get('/api/admin/feedback', async (c) => {
+  const text = await fs.readFile(FEEDBACK_FILE(), 'utf8').catch(() => '')
+  const rows = text
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      try {
+        return JSON.parse(l)
+      } catch {
+        return null
+      }
+    })
+    .filter(Boolean)
+  return c.json(rows.reverse())
+})
+
 app.get('/api/admin/review-log.csv', async (c) => {
   const rows = [['book', 'order', 'page', 'try', 'chosen', 'judge_pass', 'judge_scores', 'judge_extra', 'judge_problems', 'tal_verdict', 'tal_note']]
   for (const b of await listBooks()) {
@@ -493,13 +540,49 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.woff2': 'font/woff2',
   '.json': 'application/json',
   '.md': 'text/plain; charset=utf-8',
 }
 
+/** The site's public address: SITE_URL when set (a real domain), otherwise whatever address the visitor used. */
+function siteUrl(c: Context<Env>) {
+  if (config.siteUrl) return config.siteUrl.replace(/\/+$/, '')
+  const u = new URL(c.req.url)
+  const proto = c.req.header('x-forwarded-proto') ?? u.protocol.replace(':', '')
+  return `${proto}://${c.req.header('x-forwarded-host') ?? u.host}`
+}
+
+app.get('/robots.txt', (c) =>
+  c.text(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${siteUrl(c)}/sitemap.xml\n`),
+)
+
+app.get('/sitemap.xml', (c) =>
+  c.body(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+      `  <url><loc>${siteUrl(c)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`,
+    200,
+    { 'Content-Type': 'application/xml; charset=utf-8' },
+  ),
+)
+
+/** index.html with the site's real address filled in (search engines and link previews need full addresses). */
+async function indexHtml(c: Context<Env>) {
+  const index = await fs.readFile(path.join(DIST, 'index.html'), 'utf8').catch(() => null)
+  if (!index) return c.text('Run "npm run build" first.', 404)
+  const verify = config.googleVerification.replace(/[^\w-]/g, '')
+  const html = index
+    .replaceAll('__SITE_URL__', siteUrl(c))
+    .replace('</head>', verify ? `  <meta name="google-site-verification" content="${verify}" />\n  </head>` : '</head>')
+  return c.html(html, 200, { 'Cache-Control': 'no-cache' })
+}
+
 app.get('*', async (c) => {
   const rel = decodeURIComponent(new URL(c.req.url).pathname).replace(/^\/+/, '') || 'index.html'
+  if (rel === 'index.html') return indexHtml(c)
   const file = path.join(DIST, path.normalize(rel))
   if (!file.startsWith(DIST)) return c.notFound()
   try {
@@ -507,11 +590,14 @@ app.get('*', async (c) => {
     const ext = path.extname(file)
     return c.body(new Uint8Array(data), 200, {
       'Content-Type': TYPES[ext] ?? 'application/octet-stream',
-      'Cache-Control': rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Cache-Control': rel.startsWith('assets/')
+        ? 'public, max-age=31536000, immutable'
+        : rel.startsWith('samples/')
+          ? 'public, max-age=86400'
+          : 'no-cache',
     })
   } catch {
-    const index = await fs.readFile(path.join(DIST, 'index.html')).catch(() => null)
-    return index ? c.html(index.toString()) : c.text('Run "npm run build" first.', 404)
+    return indexHtml(c)
   }
 })
 
