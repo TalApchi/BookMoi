@@ -1577,7 +1577,7 @@ textarea:focus-visible {
   flex-wrap: wrap;
 }
 
-/* ---------- Cursor: a small sketchbook pencil (Tal, 13.12.2026). Turns apricot over anything clickable. ---------- */
+/* ---------- Cursor: "flat caramel" pencil, 32×32, tip at 2,2 (Tal picked it, 13.12.2026). Darker body with an apricot stripe over anything clickable. ---------- */
 @media (pointer: fine) {
   html {
     cursor: url('/cursors/pencil.svg') 2 2, auto;
