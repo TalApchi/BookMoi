@@ -13,7 +13,7 @@ let tileCache: Promise<Buffer> | null = null
 
 async function makeTile(): Promise<Buffer> {
   const label = await sharp({
-    text: { text: '<span foreground="#4a3424">BookMoi · תצוגה מקדימה</span>', fontfile: FONT, font: 'DejaVu Sans Bold 30', rgba: true, dpi: 72 },
+    text: { text: '<span foreground="#4a3424">בדמותי · תצוגה מקדימה</span>', fontfile: FONT, font: 'DejaVu Sans Bold 30', rgba: true, dpi: 72 },
   })
     .png()
     .toBuffer()
