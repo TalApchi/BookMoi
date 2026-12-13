@@ -94,12 +94,14 @@ export function BookViewer({
           if (dx < -50) go(view - 1)
         }}
       >
-        <div className="bv-half bv-left">{under.l}</div>
-        <div className="bv-half bv-right">{under.r}</div>
+        {/* The book frame is laid out left-to-right (a Hebrew book opens leftwards), but everything printed on the pages is Hebrew:
+            each page gets dir="rtl" back, or punctuation like "!" jumps to the wrong end of a line. */}
+        <div className="bv-half bv-left" dir="rtl">{under.l}</div>
+        <div className="bv-half bv-right" dir="rtl">{under.r}</div>
         {flip && (
           <div className={`bv-leaf bv-leaf-${flip.dir}`} aria-hidden="true">
-            <div className="bv-face bv-front">{flip.dir === 'next' ? left(flip.from) : right(flip.from)}</div>
-            <div className="bv-face bv-back">{flip.dir === 'next' ? right(flip.to) : left(flip.to)}</div>
+            <div className="bv-face bv-front" dir="rtl">{flip.dir === 'next' ? left(flip.from) : right(flip.from)}</div>
+            <div className="bv-face bv-back" dir="rtl">{flip.dir === 'next' ? right(flip.to) : left(flip.to)}</div>
           </div>
         )}
         <span className="bv-spine" aria-hidden="true" />
