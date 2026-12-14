@@ -1812,3 +1812,43 @@ textarea:focus-visible {
   display: grid;
   gap: var(--space-1);
 }
+
+/* ---------- Homepage: kicker line inside the h1 (says plainly what the product is, for parents and for Google) ---------- */
+.hero-kicker {
+  display: block;
+  margin-block-end: var(--space-3);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-accent-strong);
+}
+
+/* ---------- Homepage: questions ---------- */
+.home-faq {
+  padding: var(--space-8) clamp(1.25rem, 5vw, 5.5rem);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-5);
+}
+.home-faq:focus {
+  outline: none;
+}
+.faq-list {
+  inline-size: min(100%, 46rem);
+  display: grid;
+  gap: var(--space-3);
+}
+.faq-item {
+  background: var(--color-surface);
+  box-shadow: 0 6px 18px -12px rgba(46, 42, 38, 0.35);
+  padding: var(--space-4) var(--space-5);
+}
+.faq-item summary {
+  font-weight: 600;
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+}
+.faq-item p {
+  margin-block-start: var(--space-2);
+  color: var(--color-ink-soft);
+}
