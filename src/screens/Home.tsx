@@ -42,9 +42,8 @@ export function Home() {
         <div className="home-hero-copy">
           <h1 id="hero-title" tabIndex={-1}>
             <span className="hero-kicker">ספר ילדים אישי, מאויר ומנוקד</span>
-            הילד שלכם.
-            <br />
-            הגיבור של הספר.
+            <span className="hero-line">הילד שלכם.</span>
+            <span className="hero-line">הגיבור של הספר.</span>
           </h1>
           <p className="home-lede">
             ספר ילדים מותאם אישית: מעלים כמה תמונות, מספרים רעיון במשפט אחד או בעמוד שלם, ומקבלים ספר מאויר בכריכה קשה לגילאי 2 עד 6,

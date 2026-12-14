@@ -286,9 +286,18 @@ input.sr-only:disabled + label {
   gap: var(--space-5);
   justify-items: start;
 }
+.home-hero-copy {
+  container-type: inline-size;
+}
+/* The headline is always exactly two lines. "הגיבור של הספר." is ~7.7em wide,
+   so the size is capped at 1/8.2 of the column: it shrinks instead of wrapping. */
 .home-hero h1 {
-  font-size: var(--text-hero);
+  font-size: min(var(--text-hero), 100cqi / 8.2);
   line-height: 1.15;
+}
+.hero-line {
+  display: block;
+  white-space: nowrap;
 }
 .home-lede {
   font-size: 1.35rem;
