@@ -4,6 +4,8 @@ import { StorageNotice } from '../ui/Notice'
 import { paths } from '../routing/router'
 import { SAMPLE_BOOKS } from '../samples'
 import { FeedbackForm } from './public/FeedbackForm'
+import { FAQ, faqJsonLd } from '../content/faq'
+import { useEffect } from 'react'
 
 // Relative to the site's base, so it works on any host or sub-path.
 const SAMPLE = `${import.meta.env.BASE_URL}samples`
@@ -19,6 +21,15 @@ const STEPS = [
 
 export function Home() {
   const { create, creating, error } = useCreateBook()
+
+  // The questions above, as Google structured data (only while the homepage is shown).
+  useEffect(() => {
+    const tag = document.createElement('script')
+    tag.type = 'application/ld+json'
+    tag.textContent = faqJsonLd()
+    document.head.appendChild(tag)
+    return () => tag.remove()
+  }, [])
   const startButton = (extra = '') => (
     <button type="button" className={`btn btn-primary btn-lg ${extra}`} onClick={() => void create()} disabled={creating}>
       {creating ? 'פותחים ספר חדש…' : 'מתחילים ספר חדש'}
@@ -30,13 +41,13 @@ export function Home() {
       <section className="home-hero" aria-labelledby="hero-title">
         <div className="home-hero-copy">
           <h1 id="hero-title" tabIndex={-1}>
-            הילד שלכם.
-            <br />
-            הגיבור של הספר.
+            <span className="hero-kicker">ספר ילדים אישי, מאויר ומנוקד</span>
+            <span className="hero-line">הילד שלכם.</span>
+            <span className="hero-line">הגיבור של הספר.</span>
           </h1>
           <p className="home-lede">
-            מעלים כמה תמונות, מספרים רעיון במשפט אחד או בעמוד שלם, ומקבלים ספר מאויר בכריכה קשה לגילאי 2 עד 6, שבו כולם מזהים את
-            הגיבור או הגיבורה מהעמוד הראשון.
+            ספר ילדים מותאם אישית: מעלים כמה תמונות, מספרים רעיון במשפט אחד או בעמוד שלם, ומקבלים ספר מאויר בכריכה קשה לגילאי 2 עד 6,
+            שבו כולם מזהים את הגיבור או הגיבורה מהעמוד הראשון. מתנה ליום הולדת שנשארת על המדף שנים.
           </p>
           <div className="home-actions">
             {startButton()}
@@ -118,7 +129,7 @@ export function Home() {
       </section>
 
       <section id="sample" className="home-samples" aria-labelledby="sample-title" tabIndex={-1}>
-        <h2 id="sample-title">ספרים לדוגמה. אפשר לדפדף בהם עד הסוף.</h2>
+        <h2 id="sample-title">ספרי ילדים אישיים לדוגמה. אפשר לדפדף בהם עד הסוף.</h2>
         <p className="home-samples-lede">
           כל ספר כאן נוצר במערכת מהתחלה ועד הסוף, בדיוק כמו ספר שתזמינו: אותו סיפור מנוקד, אותם איורים, בלי שום ליטוש ידני. הילדים
           והחיות בדויים, וגם ה"תמונות" שלהם נוצרו במחשב.
@@ -128,7 +139,7 @@ export function Home() {
             <li key={b.slug}>
               <a className="sample-card" href={paths.sample(b.slug)}>
                 <span className="sample-card-cover">
-                  <img src={`${BOOKS}/${b.slug}/${b.cover}`} alt="" loading="lazy" />
+                  <img src={`${BOOKS}/${b.slug}/${b.cover}`} alt={`כריכת ספר הילדים האישי "${b.title}"`} loading="lazy" />
                 </span>
                 <span className="sample-card-from" aria-hidden="true">
                   <img src={`${BOOKS}/${b.slug}/${b.heroPhoto}`} alt="" loading="lazy" />
@@ -144,6 +155,18 @@ export function Home() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section id="faq" className="home-faq" aria-labelledby="faq-title" tabIndex={-1}>
+        <h2 id="faq-title">שאלות נפוצות על ספר ילדים אישי</h2>
+        <div className="faq-list">
+          {FAQ.map(({ q, a }) => (
+            <details key={q} className="faq-item">
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
       </section>
 
       <section id="feedback" className="home-feedback" aria-labelledby="feedback-title" tabIndex={-1}>
