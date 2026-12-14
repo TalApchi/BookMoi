@@ -32,6 +32,11 @@
   color: var(--color-ink);
   text-decoration: none;
 }
+.brand-logo {
+  display: block;
+  height: 3.25rem;
+  width: auto;
+}
 .main-nav {
   display: flex;
   gap: var(--space-6);

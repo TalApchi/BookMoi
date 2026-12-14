@@ -13,11 +13,7 @@ export function AppHeader({ route, me }: { route: Route; me: Me | null }) {
         דילוג לתוכן
       </a>
       <a className="brand" href={paths.home()} aria-label="בדמותי, לדף הבית">
-        <svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true">
-          <rect x="3" y="5" width="28" height="24" rx="6" fill="#C8A27A" stroke="#2E2A26" strokeWidth="3" />
-          <path d="M17 5v24" stroke="#2E2A26" strokeWidth="3" />
-        </svg>
-        בדמותי
+        <img className="brand-logo" src="/logo.svg" alt="" width="72" height="50" />
       </a>
       <nav aria-label="ראשי" className="main-nav">
         {onHome && (
