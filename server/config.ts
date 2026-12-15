@@ -25,9 +25,10 @@ export const config = {
   adminEmails: (env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
   /** Backup way into the admin screens, without Google. Never give it to parents. */
   adminPassword: env.ADMIN_PASSWORD || '',
-  /** Old shared beta password. No longer opens anything; kept only as the default session secret so sessions survive the update. */
+  /** Old shared beta password. No longer opens anything; still used as the session secret when set, so nobody is signed out by the update. */
   demoPassword: env.DEMO_PASSWORD || '',
-  sessionSecret: env.SESSION_SECRET || env.DEMO_PASSWORD || env.ADMIN_PASSWORD || 'dev-only-secret',
+  /** Signs the sign-in cookies. When unset, the server makes a random one and keeps it in the data folder (see ensureSessionSecret). */
+  sessionSecret: env.SESSION_SECRET || env.DEMO_PASSWORD || '',
   /** New books one approved parent may start per 24 hours (each costs real money to draw). Admins: no limit. */
   booksPerDay: num(env.BOOKS_PER_DAY, 3),
   /** Nothing configured and not on Railway = local development: everyone is admin, no sign-in. */
@@ -60,3 +61,18 @@ export const config = {
 }
 
 export type Config = typeof config
+
+/** Never sign cookies with a guessable secret: without SESSION_SECRET, make a random one once and keep it with the books. */
+export async function ensureSessionSecret() {
+  if (config.sessionSecret) return
+  const { default: fs } = await import('node:fs/promises')
+  const { randomBytes } = await import('node:crypto')
+  const file = path.join(config.dataDir, 'session-secret.txt')
+  let secret = (await fs.readFile(file, 'utf8').catch(() => '')).trim()
+  if (secret.length < 32) {
+    secret = randomBytes(32).toString('base64url')
+    await fs.mkdir(config.dataDir, { recursive: true })
+    await fs.writeFile(file, secret, { mode: 0o600 })
+  }
+  config.sessionSecret = secret
+}

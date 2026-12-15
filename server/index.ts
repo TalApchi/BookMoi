@@ -23,7 +23,7 @@ import {
 import { textProvider } from './ai.ts'
 import { watermark } from './watermark.ts'
 import { pickWorld } from './prompts.ts'
-import { config } from './config.ts'
+import { config, ensureSessionSecret } from './config.ts'
 import * as pipeline from './pipeline.ts'
 import {
   checkSignInCode,
@@ -739,6 +739,7 @@ app.get('*', async (c) => {
 })
 
 await fs.mkdir(config.dataDir, { recursive: true })
+await ensureSessionSecret()
 await pipeline.recoverInterrupted().catch((e) => console.error('could not recover interrupted work:', e))
 serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(
