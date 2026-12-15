@@ -25,6 +25,17 @@ import { watermark } from './watermark.ts'
 import { pickWorld } from './prompts.ts'
 import { config } from './config.ts'
 import * as pipeline from './pipeline.ts'
+import {
+  checkSignInCode,
+  emailSignInAvailable,
+  getUser,
+  isAdminEmail,
+  listUsers,
+  recordSignIn,
+  sendSignInCode,
+  setApproved,
+  verifyGoogleToken,
+} from './users.ts'
 import { createBook, getBook, listBooks, nextOrderNumber, NotFound, readImage, saveImage, updateBook } from './store.ts'
 
 // One bad request or background job must never take the whole site down: log it loudly and keep serving.
@@ -38,28 +49,30 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist')
 
 type Role = 'customer' | 'admin'
-type Env = { Variables: { role: Role } }
+type Env = { Variables: { role: Role; email: string } }
 const app = new Hono<Env>()
 
-// ---------------- login ----------------
+// ---------------- sign-in ----------------
+// Parents sign in with Google. Each book belongs to the Google account that made it, and a parent sees only their own.
+// Admins: the Google accounts in ADMIN_EMAILS, or ADMIN_PASSWORD as a backup.
 
 const COOKIE = 'bm_session'
 const sign = (v: string) => createHmac('sha256', config.sessionSecret).update(v).digest('base64url')
 
-function makeToken(role: Role) {
-  const v = `${role}.${Date.now() + 30 * 24 * 3600 * 1000}`
+function makeToken(role: Role, email: string) {
+  const v = `${role}.${Buffer.from(email).toString('base64url')}.${Date.now() + 30 * 24 * 3600 * 1000}`
   return `${v}.${sign(v)}`
 }
 
-function readToken(token: string | undefined): Role | null {
+function readToken(token: string | undefined): { role: Role; email: string } | null {
   if (!token) return null
-  const [role, exp, sig] = token.split('.')
+  const [role, email, exp, sig] = token.split('.')
   if (!sig || (role !== 'customer' && role !== 'admin')) return null
-  const expected = Buffer.from(sign(`${role}.${exp}`))
+  const expected = Buffer.from(sign(`${role}.${email}.${exp}`))
   const got = Buffer.from(sig)
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null
   if (Number(exp) < Date.now()) return null
-  return role
+  return { role, email: Buffer.from(email, 'base64url').toString('utf8') }
 }
 
 const same = (a: string, b: string) => {
@@ -68,20 +81,88 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
-app.post('/api/login', async (c) => {
-  const { password } = await c.req.json<{ password: string }>().catch(() => ({ password: '' }))
-  let role: Role | null = null
-  if (config.adminPassword && same(password, config.adminPassword)) role = 'admin'
-  else if (config.demoPassword && same(password, config.demoPassword)) role = 'customer'
-  if (!role) return c.json({ error: 'הסיסמה לא נכונה' }, 401)
-  setCookie(c, COOKIE, makeToken(role), {
+const clientIp = (c: Context<Env>) => c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local'
+
+/** At most `max` tries per IP per hour (stops password guessing and form spam). */
+function limiter(max: number) {
+  const hits = new Map<string, number[]>()
+  return (c: Context<Env>) => {
+    const ip = clientIp(c)
+    const now = Date.now()
+    const recent = (hits.get(ip) ?? []).filter((t) => now - t < 3600_000)
+    if (recent.length >= max) return false
+    recent.push(now)
+    hits.set(ip, recent)
+    return true
+  }
+}
+
+function startSession(c: Context<Env>, role: Role, email: string) {
+  setCookie(c, COOKIE, makeToken(role, email), {
     httpOnly: true,
     sameSite: 'Lax',
-    secure: c.req.url.startsWith('https'),
+    secure: c.req.url.startsWith('https') || c.req.header('x-forwarded-proto') === 'https',
     path: '/',
     maxAge: 30 * 24 * 3600,
   })
+}
+
+const signInTries = limiter(20)
+
+app.post('/api/auth/google', async (c) => {
+  if (!signInTries(c)) return c.json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד שעה.' }, 429)
+  const { credential } = await c.req.json<{ credential: string }>().catch(() => ({ credential: '' }))
+  const who = await verifyGoogleToken(String(credential ?? '')).catch((e) => {
+    console.error('google sign-in check failed:', e)
+    return null
+  })
+  if (!who) return c.json({ error: 'ההתחברות עם Google לא הצליחה. נסו שוב.' }, 401)
+  await recordSignIn(who.email, who.name)
+  const role: Role = isAdminEmail(who.email) ? 'admin' : 'customer'
+  startSession(c, role, who.email)
   return c.json({ role })
+})
+
+const codeRequests = limiter(10)
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/** Sign-in without Google: we email a 6-digit code. */
+app.post('/api/auth/email/start', async (c) => {
+  if (!emailSignInAvailable()) return c.json({ error: 'הכניסה במייל עוד לא הוגדרה באתר.' }, 503)
+  if (!codeRequests(c)) return c.json({ error: 'יותר מדי בקשות. נסו שוב בעוד שעה.' }, 429)
+  const { email } = await c.req.json<{ email: string }>().catch(() => ({ email: '' }))
+  const clean = String(email ?? '').trim().slice(0, 120)
+  if (!EMAIL_RE.test(clean)) return c.json({ error: 'כתובת המייל לא נראית תקינה.' }, 400)
+  try {
+    if ((await sendSignInCode(clean)) === 'too-many') return c.json({ error: 'כבר שלחנו כמה קודים לכתובת הזו. חכו כמה דקות ונסו שוב.' }, 429)
+  } catch (e) {
+    console.error('sign-in email failed:', e)
+    return c.json({ error: 'לא הצלחנו לשלוח את המייל. נסו שוב עוד מעט.' }, 502)
+  }
+  return c.json({ ok: true })
+})
+
+const codeChecks = limiter(30)
+
+app.post('/api/auth/email/verify', async (c) => {
+  if (!codeChecks(c)) return c.json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד שעה.' }, 429)
+  const { email, code } = await c.req.json<{ email: string; code: string }>().catch(() => ({ email: '', code: '' }))
+  if (!checkSignInCode(String(email ?? ''), String(code ?? ''))) return c.json({ error: 'הקוד לא נכון או שפג תוקפו. אפשר לבקש קוד חדש.' }, 401)
+  const user = await recordSignIn(String(email), '')
+  const role: Role = isAdminEmail(user.email) ? 'admin' : 'customer'
+  startSession(c, role, user.email)
+  return c.json({ role })
+})
+
+const passwordTries = limiter(10)
+
+/** Backup admin door (ADMIN_PASSWORD). Parents don't have a password any more. */
+app.post('/api/login', async (c) => {
+  if (!passwordTries(c)) return c.json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד שעה.' }, 429)
+  const { password } = await c.req.json<{ password: string }>().catch(() => ({ password: '' }))
+  if (!config.adminPassword || !same(String(password ?? ''), config.adminPassword)) return c.json({ error: 'הסיסמה לא נכונה' }, 401)
+  startSession(c, 'admin', '')
+  return c.json({ role: 'admin' })
 })
 
 app.post('/api/logout', (c) => {
@@ -92,13 +173,10 @@ app.post('/api/logout', (c) => {
 // ---------------- feedback (public: anyone who finds the site can write to Tal) ----------------
 
 const FEEDBACK_FILE = () => path.join(config.dataDir, 'feedback.jsonl')
-const feedbackHits = new Map<string, number[]>()
+const feedbackTries = limiter(5)
 
 app.post('/api/feedback', async (c) => {
-  const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local'
-  const now = Date.now()
-  const recent = (feedbackHits.get(ip) ?? []).filter((t) => now - t < 3600_000)
-  if (recent.length >= 5) return c.json({ error: 'קיבלנו כבר כמה הודעות ממך. אפשר לנסות שוב בעוד שעה.' }, 429)
+  if (!feedbackTries(c)) return c.json({ error: 'קיבלנו כבר כמה הודעות ממך. אפשר לנסות שוב בעוד שעה.' }, 429)
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)
   // A hidden field people never see: bots fill it in.
   if (String(body.website ?? '')) return c.json({ ok: true })
@@ -113,27 +191,42 @@ app.post('/api/feedback', async (c) => {
   }
   if (!entry.message && !entry.wantsAccess) return c.json({ error: 'כתבו לנו משהו קצר, או סמנו שתרצו לנסות.' }, 400)
   if (entry.wantsAccess && !entry.email) return c.json({ error: 'כדי שנוכל לשלוח לכם גישה, צריך מייל.' }, 400)
-  recent.push(now)
-  feedbackHits.set(ip, recent)
   await fs.mkdir(config.dataDir, { recursive: true })
   await fs.appendFile(FEEDBACK_FILE(), JSON.stringify(entry) + '\n')
   return c.json({ ok: true })
 })
 
+const PUBLIC_API = ['/api/login', '/api/logout', '/api/feedback', '/api/auth/google', '/api/auth/config', '/api/auth/email/start', '/api/auth/email/verify']
+
+/** What the sign-in screen needs before anyone is signed in. */
+app.get('/api/auth/config', (c) =>
+  c.json({ googleClientId: config.googleClientId, email: emailSignInAvailable(), adminPassword: Boolean(config.adminPassword) }),
+)
+
 app.use('/api/*', async (c, next) => {
-  if (c.req.path === '/api/login' || c.req.path === '/api/logout' || c.req.path === '/api/feedback') return next()
-  // No password configured = local development: everyone is admin.
-  const role = config.demoPassword ? readToken(getCookie(c, COOKIE)) : 'admin'
-  // "Am I logged in?" is a normal question, not an error.
-  if (!role && c.req.path === '/api/me') return c.json({ role: null })
-  if (!role) return c.json({ error: 'login' }, 401)
-  c.set('role', role)
+  if (PUBLIC_API.includes(c.req.path)) return next()
+  const who = config.openForDevelopment ? { role: 'admin' as Role, email: '' } : readToken(getCookie(c, COOKIE))
+  // "Am I signed in?" is a normal question, not an error.
+  if (!who && c.req.path === '/api/me') return c.json({ role: null })
+  if (!who) return c.json({ error: 'login' }, 401)
+  c.set('role', who.role)
+  c.set('email', who.email)
   return next()
 })
 
-app.get('/api/me', (c) =>
+/** May this person start new books? Admins always; parents once Tal approved their email. */
+async function mayCreate(c: Context<Env>) {
+  if (c.get('role') === 'admin') return true
+  return Boolean((await getUser(c.get('email')))?.approved)
+}
+
+app.get('/api/me', async (c) =>
   c.json({
     role: c.get('role'),
+    email: c.get('email'),
+    name: (await getUser(c.get('email')).catch(() => null))?.name ?? '',
+    canCreate: await mayCreate(c),
+    booksPerDay: c.get('role') === 'admin' ? null : config.booksPerDay,
     mode: config.mode,
     textProvider: textProvider(),
     bookPages: config.bookPages,
@@ -169,6 +262,15 @@ function isPageImage(b: ServerBook, imageId: string) {
 
 const book = (c: Context<Env>) => getBook(c.req.param('id')!)
 
+/** A parent may only see and change their own books (admins: every book). "Not found" rather than "forbidden": don't reveal that a book exists. */
+const mine = (c: Context<Env>, b: ServerBook) => c.get('role') === 'admin' || (!!b.ownerEmail && b.ownerEmail === c.get('email'))
+const ownerOnly = async (c: Context<Env>, next: () => Promise<void>) => {
+  if (!mine(c, await getBook(c.req.param('id')!))) throw new NotFound()
+  return next()
+}
+app.use('/api/books/:id', ownerOnly)
+app.use('/api/books/:id/*', ownerOnly)
+
 // ---------------- books ----------------
 
 interface DraftCharacter {
@@ -193,6 +295,12 @@ interface DraftUpload {
 }
 
 app.post('/api/books', async (c) => {
+  if (!(await mayCreate(c))) return c.json({ error: 'החשבון שלכם עוד מחכה לאישור. נעדכן במייל כשאפשר להתחיל.' }, 403)
+  if (c.get('role') !== 'admin') {
+    const since = Date.now() - 24 * 3600_000
+    const today = (await listBooks()).filter((b) => b.ownerEmail === c.get('email') && Date.parse(b.createdAt) > since).length
+    if (today >= config.booksPerDay) return c.json({ error: `אפשר להתחיל עד ${config.booksPerDay} ספרים ביממה. נסו שוב מחר.` }, 429)
+  }
   const body = await c.req.parseBody({ all: true })
   const draft = JSON.parse(String(body.draft ?? '{}')) as DraftUpload
   if (!draft.idea?.trim()) bad('חסר רעיון לסיפור')
@@ -202,6 +310,7 @@ app.post('/api/books', async (c) => {
   const now = new Date().toISOString()
   const newBook: ServerBook = {
     id,
+    ownerEmail: c.get('email') || undefined,
     draftId: String(draft.draftId ?? ''),
     createdAt: now,
     updatedAt: now,
@@ -270,10 +379,10 @@ app.post('/api/books', async (c) => {
   return c.json(started)
 })
 
-/** Light list for "My books" (the demo has one customer, so it shows every book). */
+/** Light list for "My books": the parent's own books (admins: every book). */
 app.get('/api/books', async (c) =>
   c.json(
-    (await listBooks()).map((b) => ({
+    (await listBooks()).filter((b) => mine(c, b)).map((b) => ({
       id: b.id,
       draftId: b.draftId,
       title: b.title,
@@ -460,6 +569,16 @@ app.use('/api/admin/*', async (c, next) => {
 
 app.get('/api/admin/books', async (c) => c.json(await listBooks()))
 
+/** Who signed in, and who may make books. */
+app.get('/api/admin/users', async (c) => c.json(await listUsers()))
+
+app.post('/api/admin/users', async (c) => {
+  const { email, approved } = await c.req.json<{ email: string; approved: boolean }>()
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email ?? '').trim())) bad('כתובת מייל לא תקינה')
+  await setApproved(String(email), approved === true)
+  return c.json(await listUsers())
+})
+
 app.post('/api/admin/books/:id/pages/:pid/review', async (c) => {
   const { verdict, note = '' } = await c.req.json<{ verdict: 'approved' | 'rejected' | null; note?: string }>()
   return c.json(
@@ -564,18 +683,33 @@ app.get('/robots.txt', (c) =>
 app.get('/sitemap.xml', (c) =>
   c.body(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-      `  <url><loc>${siteUrl(c)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`,
+      `  <url><loc>${siteUrl(c)}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n` +
+      `  <url><loc>${siteUrl(c)}/questions</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>\n</urlset>\n`,
     200,
     { 'Content-Type': 'application/xml; charset=utf-8' },
   ),
 )
+
+/** Pages with their own address: their own title, description and canonical address for Google. */
+const PAGES: Record<string, (html: string) => string> = {
+  '/questions': (html) =>
+    html
+      .replace(/<title>[^<]*<\/title>/, '<title>שאלות נפוצות על ספר ילדים אישי | בדמותי</title>')
+      .replace(
+        /(<meta\s+name="description"\s+content=")[^"]*"/,
+        '$1איך עובד ספר ילדים מותאם אישית: אילו תמונות צריך, מה אם האיור לא דומה, לאיזה גיל, ואיך משנים את הספר לפני שמזמינים."',
+      )
+      .replace('<link rel="canonical" href="__SITE_URL__/" />', '<link rel="canonical" href="__SITE_URL__/questions" />')
+      .replace('<meta property="og:url" content="__SITE_URL__/" />', '<meta property="og:url" content="__SITE_URL__/questions" />'),
+}
 
 /** index.html with the site's real address filled in (search engines and link previews need full addresses). */
 async function indexHtml(c: Context<Env>) {
   const index = await fs.readFile(path.join(DIST, 'index.html'), 'utf8').catch(() => null)
   if (!index) return c.text('Run "npm run build" first.', 404)
   const verify = config.googleVerification.replace(/[^\w-]/g, '')
-  const html = index
+  const page = PAGES[new URL(c.req.url).pathname.replace(/\/+$/, '')]
+  const html = (page ? page(index) : index)
     .replaceAll('__SITE_URL__', siteUrl(c))
     .replace('</head>', verify ? `  <meta name="google-site-verification" content="${verify}" />\n  </head>` : '</head>')
   return c.html(html, 200, { 'Cache-Control': 'no-cache' })
@@ -584,6 +718,8 @@ async function indexHtml(c: Context<Env>) {
 app.get('*', async (c) => {
   const rel = decodeURIComponent(new URL(c.req.url).pathname).replace(/^\/+/, '') || 'index.html'
   if (rel === 'index.html') return indexHtml(c)
+  // One address per page (Google counts "/questions/" and "/questions" as two).
+  if (rel.endsWith('/')) return c.redirect('/' + rel.replace(/\/+$/, ''), 301)
   const file = path.join(DIST, path.normalize(rel))
   if (!file.startsWith(DIST)) return c.notFound()
   try {
@@ -607,7 +743,7 @@ await pipeline.recoverInterrupted().catch((e) => console.error('could not recove
 serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(
     `BookMoi on http://localhost:${config.port}  mode=${config.mode}  text=${textProvider()}  data=${config.dataDir}` +
-      (config.demoPassword ? '' : '  (no DEMO_PASSWORD: open to anyone, local use only)') +
+      (config.openForDevelopment ? '  (no GOOGLE_CLIENT_ID / RESEND_API_KEY / ADMIN_PASSWORD: open to anyone, local use only)' : '') +
       (config.persistentStorage ? '' : '  WARNING: no volume, books are lost on every deploy'),
   )
 })

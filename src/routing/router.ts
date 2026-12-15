@@ -17,6 +17,7 @@ export type Route =
   | { name: 'sample'; slug: string }
   | { name: 'admin' }
   | { name: 'admin-book'; id: string }
+  | { name: 'questions' }
   | { name: 'not-found' }
 
 const SECTIONS: BookSection[] = ['setup', 'characters', 'overview']
@@ -55,10 +56,24 @@ export function navigate(href: string): void {
   window.location.hash = href.replace(/^#/, '')
 }
 
+/** Pages with a real address (not #), so Google can index them. Everything else lives behind # on "/". */
+const PATH_ROUTES: Record<string, Route> = { '/questions': { name: 'questions' } }
+
+function currentRoute(): Route {
+  const byPath = PATH_ROUTES[window.location.pathname.replace(/\/+$/, '')]
+  const hash = window.location.hash
+  if (byPath && (!hash || hash === '#' || hash === '#/')) return byPath
+  // "/questions#/books" (a # link followed from a real-address page): the app's # pages live on "/".
+  if (byPath || window.location.pathname !== '/') {
+    if (window.location.pathname !== '/') window.history.replaceState(null, '', '/' + hash)
+  }
+  return parseHash(window.location.hash)
+}
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseHash(window.location.hash))
+  const [route, setRoute] = useState(currentRoute)
   useEffect(() => {
-    const onChange = () => setRoute(parseHash(window.location.hash))
+    const onChange = () => setRoute(currentRoute())
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])

@@ -15,11 +15,23 @@ export const config = {
   siteUrl: env.SITE_URL || '',
   /** The code Google Search Console gives for the "HTML tag" check (only the content="..." part). */
   googleVerification: env.GOOGLE_SITE_VERIFICATION || '',
-  /** Password for the whole demo site. Empty = no login (local development only). */
+  /** "Sign in with Google": the OAuth client id from Google Cloud (ends with .apps.googleusercontent.com). */
+  googleClientId: env.GOOGLE_CLIENT_ID || '',
+  /** Sign-in codes by email go out through Resend (an HTTPS email API: Railway Hobby blocks plain SMTP). */
+  resendKey: env.RESEND_API_KEY || '',
+  /** The sender of the sign-in emails, on a domain verified in Resend, e.g. "בדמותי <hello@bidmuti.co.il>". */
+  mailFrom: env.MAIL_FROM || '',
+  /** Google accounts that get the admin screens, comma separated (Tal's Gmail). */
+  adminEmails: (env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
+  /** Backup way into the admin screens, without Google. Never give it to parents. */
+  adminPassword: env.ADMIN_PASSWORD || '',
+  /** Old shared beta password. No longer opens anything; kept only as the default session secret so sessions survive the update. */
   demoPassword: env.DEMO_PASSWORD || '',
-  /** Password that also opens the admin (manual review) screens. Defaults to the demo password. */
-  adminPassword: env.ADMIN_PASSWORD || env.DEMO_PASSWORD || '',
-  sessionSecret: env.SESSION_SECRET || env.DEMO_PASSWORD || 'dev-only-secret',
+  sessionSecret: env.SESSION_SECRET || env.DEMO_PASSWORD || env.ADMIN_PASSWORD || 'dev-only-secret',
+  /** New books one approved parent may start per 24 hours (each costs real money to draw). Admins: no limit. */
+  booksPerDay: num(env.BOOKS_PER_DAY, 3),
+  /** Nothing configured and not on Railway = local development: everyone is admin, no sign-in. */
+  openForDevelopment: !env.GOOGLE_CLIENT_ID && !env.RESEND_API_KEY && !env.ADMIN_PASSWORD && !env.DEMO_PASSWORD && !env.RAILWAY_ENVIRONMENT,
   googleKey: env.GOOGLE_API_KEY || env.GEMINI_API_KEY || '',
   anthropicKey: env.ANTHROPIC_API_KEY || '',
   /** "mock" draws placeholder pictures and a canned story: free, for development and tests. */

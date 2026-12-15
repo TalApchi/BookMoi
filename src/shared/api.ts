@@ -140,6 +140,8 @@ export interface CostLog {
 
 export interface ServerBook {
   id: string
+  /** The parent's Google email. Missing on books made before sign-in existed: only admins see those. */
+  ownerEmail?: string
   draftId: string
   createdAt: string
   updatedAt: string

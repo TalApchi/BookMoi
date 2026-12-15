@@ -6,6 +6,7 @@ import { Notice } from '../../ui/Notice'
 import { ORDER_STATUS_LABELS } from '../made/OrderStatusView'
 import { STAGE_LABELS, judgeStats } from './adminShared'
 import { FeedbackList } from './FeedbackList'
+import { UsersPanel } from './UsersPanel'
 
 /** Tal's desk: every book, orders first, with cost and checker numbers. */
 export function AdminList() {
@@ -77,6 +78,7 @@ export function AdminList() {
           </tbody>
         </table>
       )}
+      <UsersPanel />
       <FeedbackList />
     </main>
   )

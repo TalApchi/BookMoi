@@ -9,6 +9,8 @@ import { Home } from './screens/Home'
 import { MyBooks } from './screens/MyBooks'
 import { ProjectShell } from './screens/ProjectShell'
 import { SampleBookScreen } from './screens/public/SampleBookScreen'
+import { QuestionsPage } from './screens/public/QuestionsPage'
+import { WaitingForApproval } from './screens/WaitingForApproval'
 import { AppHeader } from './ui/AppHeader'
 
 type Session = { status: 'checking' } | { status: 'login' } | { status: 'in'; me: Me } | { status: 'offline' }
@@ -46,8 +48,8 @@ export default function App() {
 
   if (session.status === 'checking') return null
   // Public pages: anyone may look at the homepage and the sample books (and Google may index them).
-  // Making a book still needs the beta password, because every book costs real money to draw.
-  const isPublic = route.name === 'home' || route.name === 'sample'
+  // Making a book needs a Google sign-in and Tal's approval, because every book costs real money to draw.
+  const isPublic = route.name === 'home' || route.name === 'sample' || route.name === 'questions'
   if (session.status === 'login' && !isPublic) return <Login onDone={() => void check()} />
   const me = session.status === 'in' ? session.me : null
   const isAdmin = me?.role === 'admin'
@@ -66,17 +68,19 @@ export default function App() {
         </p>
       )}
       {route.name === 'home' && <Home />}
+      {route.name === 'questions' && <QuestionsPage />}
       {route.name === 'sample' && <SampleBookScreen key={route.slug} slug={route.slug} />}
       {route.name === 'books' && <MyBooks />}
       {/* key: a different project gets a fresh editor; switching steps keeps the same one. */}
-      {route.name === 'book' && <ProjectShell key={route.id} id={route.id} section={route.section} focus={route.focus} />}
+      {route.name === 'book' && me && !me.canCreate && <WaitingForApproval me={me} />}
+      {route.name === 'book' && me?.canCreate && <ProjectShell key={route.id} id={route.id} section={route.section} focus={route.focus} />}
       {route.name === 'made' && <MadeShell key={route.id} id={route.id} section={route.section} />}
       {route.name === 'admin' && (isAdmin ? <AdminList /> : <NoAccess />)}
       {route.name === 'admin-book' && (isAdmin ? <AdminBook key={route.id} id={route.id} /> : <NoAccess />)}
       {route.name === 'not-found' && (
         <main id="main" className="page">
           <h1 tabIndex={-1}>הדף לא נמצא</h1>
-          <a className="btn btn-quiet" href="#/books">
+          <a className="btn btn-quiet" href="/#/books">
             חזרה לספרים שלי
           </a>
         </main>

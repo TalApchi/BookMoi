@@ -7,6 +7,13 @@ import type { ServerBook } from '../shared/api'
 
 export interface Me {
   role: 'customer' | 'admin'
+  /** The Google account; empty for the admin password and for local development. */
+  email: string
+  name: string
+  /** Tal approved this person to make books. */
+  canCreate: boolean
+  /** New books per 24 hours; null = no limit (admins). */
+  booksPerDay: number | null
   mode: 'real' | 'mock'
   textProvider: string
   bookPages: number
