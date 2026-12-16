@@ -15,15 +15,18 @@ export const config = {
   siteUrl: env.SITE_URL || '',
   /** The code Google Search Console gives for the "HTML tag" check (only the content="..." part). */
   googleVerification: env.GOOGLE_SITE_VERIFICATION || '',
-  /** "Sign in with Google": the OAuth client id from Google Cloud (ends with .apps.googleusercontent.com). */
-  googleClientId: env.GOOGLE_CLIENT_ID || '',
-  /** Sign-in codes by email go out through Resend (an HTTPS email API: Railway Hobby blocks plain SMTP). */
-  resendKey: env.RESEND_API_KEY || '',
-  /** The sender of the sign-in emails, on a domain verified in Resend, e.g. "בדמותי <hello@bidmuti.co.il>". */
-  mailFrom: env.MAIL_FROM || '',
-  /** Google accounts that get the admin screens, comma separated (Tal's Gmail). */
-  adminEmails: (env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean),
-  /** Backup way into the admin screens, without Google. Never give it to parents. */
+  /** Sign-in codes by SMS go out through Twilio Verify (Console → Verify → Services). */
+  twilioAccountSid: env.TWILIO_ACCOUNT_SID || '',
+  twilioAuthToken: env.TWILIO_AUTH_TOKEN || '',
+  /** The Verify service id, starts with VA. */
+  twilioVerifySid: env.TWILIO_VERIFY_SID || '',
+  /** Mobile numbers that get the admin screens, comma separated (Tal's), e.g. 0501234567. */
+  adminPhones: (env.ADMIN_PHONES || '')
+    .split(',')
+    .map((p) => p.replace(/\D/g, '').replace(/^(00)?972/, '').replace(/^0/, ''))
+    .filter((p) => /^5\d{8}$/.test(p))
+    .map((p) => `+972${p}`),
+  /** Backup way into the admin screens, without SMS. Never give it to parents. */
   adminPassword: env.ADMIN_PASSWORD || '',
   /** Old shared beta password. No longer opens anything; still used as the session secret when set, so nobody is signed out by the update. */
   demoPassword: env.DEMO_PASSWORD || '',
@@ -32,7 +35,7 @@ export const config = {
   /** New books one approved parent may start per 24 hours (each costs real money to draw). Admins: no limit. */
   booksPerDay: num(env.BOOKS_PER_DAY, 3),
   /** Nothing configured and not on Railway = local development: everyone is admin, no sign-in. */
-  openForDevelopment: !env.GOOGLE_CLIENT_ID && !env.RESEND_API_KEY && !env.ADMIN_PASSWORD && !env.DEMO_PASSWORD && !env.RAILWAY_ENVIRONMENT,
+  openForDevelopment: !env.TWILIO_VERIFY_SID && !env.ADMIN_PASSWORD && !env.DEMO_PASSWORD && !env.RAILWAY_ENVIRONMENT,
   googleKey: env.GOOGLE_API_KEY || env.GEMINI_API_KEY || '',
   anthropicKey: env.ANTHROPIC_API_KEY || '',
   /** "mock" draws placeholder pictures and a canned story: free, for development and tests. */

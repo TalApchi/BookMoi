@@ -1875,11 +1875,6 @@ textarea:focus-visible {
 }
 
 /* ---------- Sign-in ---------- */
-.google-button {
-  min-block-size: 44px;
-  display: flex;
-  justify-content: center;
-}
 .login-note {
   font-size: var(--text-sm, 0.95rem);
   color: var(--color-ink-soft);
@@ -1898,12 +1893,10 @@ textarea:focus-visible {
   gap: var(--space-3);
   margin-block-start: var(--space-3);
 }
-.login-or {
-  text-align: center;
-  color: var(--color-ink-soft);
-  margin: 0;
-}
-.login-email {
+.login-step {
   display: grid;
   gap: var(--space-3);
+}
+.nowrap {
+  white-space: nowrap;
 }

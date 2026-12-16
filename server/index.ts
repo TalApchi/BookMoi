@@ -25,17 +25,7 @@ import { watermark } from './watermark.ts'
 import { pickWorld } from './prompts.ts'
 import { config, ensureSessionSecret } from './config.ts'
 import * as pipeline from './pipeline.ts'
-import {
-  checkSignInCode,
-  emailSignInAvailable,
-  getUser,
-  isAdminEmail,
-  listUsers,
-  recordSignIn,
-  sendSignInCode,
-  setApproved,
-  verifyGoogleToken,
-} from './users.ts'
+import { checkSignInCode, getUser, isAdminPhone, listUsers, normPhone, recordSignIn, sendSignInCode, setApproved, smsSignInAvailable } from './users.ts'
 import { createBook, getBook, listBooks, nextOrderNumber, NotFound, readImage, saveImage, updateBook } from './store.ts'
 
 // One bad request or background job must never take the whole site down: log it loudly and keep serving.
@@ -49,30 +39,31 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'dist')
 
 type Role = 'customer' | 'admin'
-type Env = { Variables: { role: Role; email: string } }
+/** account: the parent's mobile number (+972...); empty for the admin password and local development. */
+type Env = { Variables: { role: Role; account: string } }
 const app = new Hono<Env>()
 
 // ---------------- sign-in ----------------
-// Parents sign in with Google. Each book belongs to the Google account that made it, and a parent sees only their own.
-// Admins: the Google accounts in ADMIN_EMAILS, or ADMIN_PASSWORD as a backup.
+// Parents sign in with a code by SMS. Each book belongs to the mobile number that made it, and a parent sees only their own.
+// Admins: the numbers in ADMIN_PHONES, or ADMIN_PASSWORD as a backup.
 
 const COOKIE = 'bm_session'
 const sign = (v: string) => createHmac('sha256', config.sessionSecret).update(v).digest('base64url')
 
-function makeToken(role: Role, email: string) {
-  const v = `${role}.${Buffer.from(email).toString('base64url')}.${Date.now() + 30 * 24 * 3600 * 1000}`
+function makeToken(role: Role, account: string) {
+  const v = `${role}.${Buffer.from(account).toString('base64url')}.${Date.now() + 30 * 24 * 3600 * 1000}`
   return `${v}.${sign(v)}`
 }
 
-function readToken(token: string | undefined): { role: Role; email: string } | null {
+function readToken(token: string | undefined): { role: Role; account: string } | null {
   if (!token) return null
-  const [role, email, exp, sig] = token.split('.')
+  const [role, account, exp, sig] = token.split('.')
   if (!sig || (role !== 'customer' && role !== 'admin')) return null
-  const expected = Buffer.from(sign(`${role}.${email}.${exp}`))
+  const expected = Buffer.from(sign(`${role}.${account}.${exp}`))
   const got = Buffer.from(sig)
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null
   if (Number(exp) < Date.now()) return null
-  return { role, email: Buffer.from(email, 'base64url').toString('utf8') }
+  return { role, account: Buffer.from(account, 'base64url').toString('utf8') }
 }
 
 const same = (a: string, b: string) => {
@@ -97,8 +88,8 @@ function limiter(max: number) {
   }
 }
 
-function startSession(c: Context<Env>, role: Role, email: string) {
-  setCookie(c, COOKIE, makeToken(role, email), {
+function startSession(c: Context<Env>, role: Role, account: string) {
+  setCookie(c, COOKIE, makeToken(role, account), {
     httpOnly: true,
     sameSite: 'Lax',
     secure: c.req.url.startsWith('https') || c.req.header('x-forwarded-proto') === 'https',
@@ -107,56 +98,46 @@ function startSession(c: Context<Env>, role: Role, email: string) {
   })
 }
 
-const signInTries = limiter(20)
-
-app.post('/api/auth/google', async (c) => {
-  if (!signInTries(c)) return c.json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד שעה.' }, 429)
-  const { credential } = await c.req.json<{ credential: string }>().catch(() => ({ credential: '' }))
-  const who = await verifyGoogleToken(String(credential ?? '')).catch((e) => {
-    console.error('google sign-in check failed:', e)
-    return null
-  })
-  if (!who) return c.json({ error: 'ההתחברות עם Google לא הצליחה. נסו שוב.' }, 401)
-  await recordSignIn(who.email, who.name)
-  const role: Role = isAdminEmail(who.email) ? 'admin' : 'customer'
-  startSession(c, role, who.email)
-  return c.json({ role })
-})
-
 const codeRequests = limiter(10)
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
-/** Sign-in without Google: we email a 6-digit code. */
-app.post('/api/auth/email/start', async (c) => {
-  if (!emailSignInAvailable()) return c.json({ error: 'הכניסה במייל עוד לא הוגדרה באתר.' }, 503)
+/** Sign-in: we text a 6-digit code to an Israeli mobile number. */
+app.post('/api/auth/sms/start', async (c) => {
+  if (!smsSignInAvailable()) return c.json({ error: 'הכניסה עם SMS עוד לא הוגדרה באתר.' }, 503)
   if (!codeRequests(c)) return c.json({ error: 'יותר מדי בקשות. נסו שוב בעוד שעה.' }, 429)
-  const { email } = await c.req.json<{ email: string }>().catch(() => ({ email: '' }))
-  const clean = String(email ?? '').trim().slice(0, 120)
-  if (!EMAIL_RE.test(clean)) return c.json({ error: 'כתובת המייל לא נראית תקינה.' }, 400)
+  const { phone } = await c.req.json<{ phone: string }>().catch(() => ({ phone: '' }))
+  const number = normPhone(String(phone ?? ''))
+  if (!number) return c.json({ error: 'צריך מספר נייד ישראלי, למשל 050-1234567.' }, 400)
   try {
-    if ((await sendSignInCode(clean)) === 'too-many') return c.json({ error: 'כבר שלחנו כמה קודים לכתובת הזו. חכו כמה דקות ונסו שוב.' }, 429)
+    if ((await sendSignInCode(number)) === 'too-many') return c.json({ error: 'כבר שלחנו כמה קודים למספר הזה. חכו כמה דקות ונסו שוב.' }, 429)
   } catch (e) {
-    console.error('sign-in email failed:', e)
-    return c.json({ error: 'לא הצלחנו לשלוח את המייל. נסו שוב עוד מעט.' }, 502)
+    console.error('sign-in SMS failed:', e)
+    return c.json({ error: 'לא הצלחנו לשלוח את ההודעה. נסו שוב עוד מעט.' }, 502)
   }
   return c.json({ ok: true })
 })
 
 const codeChecks = limiter(30)
 
-app.post('/api/auth/email/verify', async (c) => {
+app.post('/api/auth/sms/verify', async (c) => {
   if (!codeChecks(c)) return c.json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד שעה.' }, 429)
-  const { email, code } = await c.req.json<{ email: string; code: string }>().catch(() => ({ email: '', code: '' }))
-  if (!checkSignInCode(String(email ?? ''), String(code ?? ''))) return c.json({ error: 'הקוד לא נכון או שפג תוקפו. אפשר לבקש קוד חדש.' }, 401)
-  const user = await recordSignIn(String(email), '')
-  const role: Role = isAdminEmail(user.email) ? 'admin' : 'customer'
-  startSession(c, role, user.email)
-  return c.json({ role })
+  const { phone, code } = await c.req.json<{ phone: string; code: string }>().catch(() => ({ phone: '', code: '' }))
+  const number = normPhone(String(phone ?? ''))
+  let ok = false
+  try {
+    ok = !!number && (await checkSignInCode(number, String(code ?? '')))
+  } catch (e) {
+    console.error('sign-in code check failed:', e)
+    return c.json({ error: 'לא הצלחנו לבדוק את הקוד. נסו שוב עוד מעט.' }, 502)
+  }
+  if (!ok || !number) return c.json({ error: 'הקוד לא נכון או שפג תוקפו. אפשר לבקש קוד חדש.' }, 401)
+  await recordSignIn(number)
+  startSession(c, isAdminPhone(number) ? 'admin' : 'customer', number)
+  return c.json({ ok: true })
 })
 
 const passwordTries = limiter(10)
 
-/** Backup admin door (ADMIN_PASSWORD). Parents don't have a password any more. */
+/** Backup admin door (ADMIN_PASSWORD). Parents sign in by SMS. */
 app.post('/api/login', async (c) => {
   if (!passwordTries(c)) return c.json({ error: 'יותר מדי ניסיונות. נסו שוב בעוד שעה.' }, 429)
   const { password } = await c.req.json<{ password: string }>().catch(() => ({ password: '' }))
@@ -190,41 +171,40 @@ app.post('/api/feedback', async (c) => {
     page: str('page', 100),
   }
   if (!entry.message && !entry.wantsAccess) return c.json({ error: 'כתבו לנו משהו קצר, או סמנו שתרצו לנסות.' }, 400)
-  if (entry.wantsAccess && !entry.email) return c.json({ error: 'כדי שנוכל לשלוח לכם גישה, צריך מייל.' }, 400)
+  if (entry.wantsAccess && !entry.email) return c.json({ error: 'כדי שנוכל לעדכן אתכם, צריך נייד או מייל.' }, 400)
   await fs.mkdir(config.dataDir, { recursive: true })
   await fs.appendFile(FEEDBACK_FILE(), JSON.stringify(entry) + '\n')
   return c.json({ ok: true })
 })
 
-const PUBLIC_API = ['/api/login', '/api/logout', '/api/feedback', '/api/auth/google', '/api/auth/config', '/api/auth/email/start', '/api/auth/email/verify']
+const PUBLIC_API = ['/api/login', '/api/logout', '/api/feedback', '/api/auth/config', '/api/auth/sms/start', '/api/auth/sms/verify']
 
 /** What the sign-in screen needs before anyone is signed in. */
 app.get('/api/auth/config', (c) =>
-  c.json({ googleClientId: config.googleClientId, email: emailSignInAvailable(), adminPassword: Boolean(config.adminPassword) }),
+  c.json({ sms: smsSignInAvailable(), adminPassword: Boolean(config.adminPassword) }),
 )
 
 app.use('/api/*', async (c, next) => {
   if (PUBLIC_API.includes(c.req.path)) return next()
-  const who = config.openForDevelopment ? { role: 'admin' as Role, email: '' } : readToken(getCookie(c, COOKIE))
+  const who = config.openForDevelopment ? { role: 'admin' as Role, account: '' } : readToken(getCookie(c, COOKIE))
   // "Am I signed in?" is a normal question, not an error.
   if (!who && c.req.path === '/api/me') return c.json({ role: null })
   if (!who) return c.json({ error: 'login' }, 401)
   c.set('role', who.role)
-  c.set('email', who.email)
+  c.set('account', who.account)
   return next()
 })
 
-/** May this person start new books? Admins always; parents once Tal approved their email. */
+/** May this person start new books? Admins always; parents once Tal approved their number. */
 async function mayCreate(c: Context<Env>) {
   if (c.get('role') === 'admin') return true
-  return Boolean((await getUser(c.get('email')))?.approved)
+  return Boolean((await getUser(c.get('account')))?.approved)
 }
 
 app.get('/api/me', async (c) =>
   c.json({
     role: c.get('role'),
-    email: c.get('email'),
-    name: (await getUser(c.get('email')).catch(() => null))?.name ?? '',
+    account: c.get('account'),
     canCreate: await mayCreate(c),
     booksPerDay: c.get('role') === 'admin' ? null : config.booksPerDay,
     mode: config.mode,
@@ -263,7 +243,7 @@ function isPageImage(b: ServerBook, imageId: string) {
 const book = (c: Context<Env>) => getBook(c.req.param('id')!)
 
 /** A parent may only see and change their own books (admins: every book). "Not found" rather than "forbidden": don't reveal that a book exists. */
-const mine = (c: Context<Env>, b: ServerBook) => c.get('role') === 'admin' || (!!b.ownerEmail && b.ownerEmail === c.get('email'))
+const mine = (c: Context<Env>, b: ServerBook) => c.get('role') === 'admin' || (!!b.owner && b.owner === c.get('account'))
 const ownerOnly = async (c: Context<Env>, next: () => Promise<void>) => {
   if (!mine(c, await getBook(c.req.param('id')!))) throw new NotFound()
   return next()
@@ -298,7 +278,7 @@ app.post('/api/books', async (c) => {
   if (!(await mayCreate(c))) return c.json({ error: 'החשבון שלכם עוד מחכה לאישור. נעדכן במייל כשאפשר להתחיל.' }, 403)
   if (c.get('role') !== 'admin') {
     const since = Date.now() - 24 * 3600_000
-    const today = (await listBooks()).filter((b) => b.ownerEmail === c.get('email') && Date.parse(b.createdAt) > since).length
+    const today = (await listBooks()).filter((b) => b.owner === c.get('account') && Date.parse(b.createdAt) > since).length
     if (today >= config.booksPerDay) return c.json({ error: `אפשר להתחיל עד ${config.booksPerDay} ספרים ביממה. נסו שוב מחר.` }, 429)
   }
   const body = await c.req.parseBody({ all: true })
@@ -310,7 +290,7 @@ app.post('/api/books', async (c) => {
   const now = new Date().toISOString()
   const newBook: ServerBook = {
     id,
-    ownerEmail: c.get('email') || undefined,
+    owner: c.get('account') || undefined,
     draftId: String(draft.draftId ?? ''),
     createdAt: now,
     updatedAt: now,
@@ -573,9 +553,10 @@ app.get('/api/admin/books', async (c) => c.json(await listBooks()))
 app.get('/api/admin/users', async (c) => c.json(await listUsers()))
 
 app.post('/api/admin/users', async (c) => {
-  const { email, approved } = await c.req.json<{ email: string; approved: boolean }>()
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email ?? '').trim())) bad('כתובת מייל לא תקינה')
-  await setApproved(String(email), approved === true)
+  const { phone, approved } = await c.req.json<{ phone: string; approved: boolean }>()
+  const number = normPhone(String(phone ?? ''))
+  if (!number) bad('צריך מספר נייד ישראלי, למשל 050-1234567')
+  await setApproved(number!, approved === true)
   return c.json(await listUsers())
 })
 
@@ -744,7 +725,7 @@ await pipeline.recoverInterrupted().catch((e) => console.error('could not recove
 serve({ fetch: app.fetch, port: config.port }, () => {
   console.log(
     `BookMoi on http://localhost:${config.port}  mode=${config.mode}  text=${textProvider()}  data=${config.dataDir}` +
-      (config.openForDevelopment ? '  (no GOOGLE_CLIENT_ID / RESEND_API_KEY / ADMIN_PASSWORD: open to anyone, local use only)' : '') +
+      (config.openForDevelopment ? '  (no TWILIO_VERIFY_SID / ADMIN_PASSWORD: open to anyone, local use only)' : '') +
       (config.persistentStorage ? '' : '  WARNING: no volume, books are lost on every deploy'),
   )
 })
