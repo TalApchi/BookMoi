@@ -34,7 +34,7 @@ export function FeedbackList() {
                 {r.email && (
                   <>
                     {' '}
-                    · <a href={`mailto:${r.email}`} dir="ltr">{r.email}</a>
+                    · {r.email.includes('@') ? <a href={`mailto:${r.email}`} dir="ltr">{r.email}</a> : <bdi dir="ltr">{r.email}</bdi>}
                   </>
                 )}
                 {r.wantsAccess && <b> · רוצה לנסות</b>}

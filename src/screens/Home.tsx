@@ -1,11 +1,10 @@
+import { useEffect } from 'react'
 import { useCreateBook } from '../hooks/useCreateBook'
 import { CompareSlider } from '../ui/CompareSlider'
 import { StorageNotice } from '../ui/Notice'
 import { paths } from '../routing/router'
 import { SAMPLE_BOOKS } from '../samples'
 import { FeedbackForm } from './public/FeedbackForm'
-import { FAQ, faqJsonLd } from '../content/faq'
-import { useEffect } from 'react'
 
 // Relative to the site's base, so it works on any host or sub-path.
 const SAMPLE = `${import.meta.env.BASE_URL}samples`
@@ -22,14 +21,14 @@ const STEPS = [
 export function Home() {
   const { create, creating, error } = useCreateBook()
 
-  // The questions above, as Google structured data (only while the homepage is shown).
+  // Links from other pages ("/#/?to=sample") land on the right part of the homepage.
   useEffect(() => {
-    const tag = document.createElement('script')
-    tag.type = 'application/ld+json'
-    tag.textContent = faqJsonLd()
-    document.head.appendChild(tag)
-    return () => tag.remove()
+    const to = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('to')
+    if (!to) return
+    const t = window.setTimeout(() => document.getElementById(to)?.scrollIntoView({ block: 'start' }), 150)
+    return () => window.clearTimeout(t)
   }, [])
+
   const startButton = (extra = '') => (
     <button type="button" className={`btn btn-primary btn-lg ${extra}`} onClick={() => void create()} disabled={creating}>
       {creating ? 'פותחים ספר חדש…' : 'מתחילים ספר חדש'}
@@ -155,18 +154,6 @@ export function Home() {
             </li>
           ))}
         </ul>
-      </section>
-
-      <section id="faq" className="home-faq" aria-labelledby="faq-title" tabIndex={-1}>
-        <h2 id="faq-title">שאלות נפוצות על ספר ילדים אישי</h2>
-        <div className="faq-list">
-          {FAQ.map(({ q, a }) => (
-            <details key={q} className="faq-item">
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </div>
       </section>
 
       <section id="feedback" className="home-feedback" aria-labelledby="feedback-title" tabIndex={-1}>

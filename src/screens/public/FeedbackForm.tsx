@@ -28,7 +28,7 @@ export function FeedbackForm() {
     return (
       <div className="feedback-done" role="status">
         <h3>תודה! קיבלנו.</h3>
-        <p>{wantsAccess ? 'נשלח לכם מייל כשיתפנה מקום לנסות.' : 'כל הודעה נקראת, באמת.'}</p>
+        <p>{wantsAccess ? 'נעדכן אתכם כשיתפנה מקום לנסות.' : 'כל הודעה נקראת, באמת.'}</p>
       </div>
     )
   }
@@ -45,15 +45,13 @@ export function FeedbackForm() {
           <input id="fb-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" />
         </div>
         <div className="field">
-          <label htmlFor="fb-email">מייל {wantsAccess ? '' : '(לא חובה)'}</label>
+          <label htmlFor="fb-email">נייד או מייל {wantsAccess ? '' : '(לא חובה)'}</label>
           <input
             id="fb-email"
-            type="email"
             dir="ltr"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             maxLength={120}
-            autoComplete="email"
             required={wantsAccess}
           />
         </div>

@@ -12,28 +12,24 @@ export function AppHeader({ route, me }: { route: Route; me: Me | null }) {
       }}>
         דילוג לתוכן
       </a>
-      <a className="brand" href={paths.home()} aria-label="בדמותי, לדף הבית">
+      <a className="brand" href={`/${paths.home()}`} aria-label="בדמותי, לדף הבית">
         <img className="brand-logo" src="/logo.svg" alt="" width="72" height="50" />
       </a>
       <nav aria-label="ראשי" className="main-nav">
-        {onHome && (
-          <>
-            <a href="#how" className="nav-quiet" onClick={(e) => scrollToId(e, 'how')}>
-              איך זה עובד
-            </a>
-            <a href="#sample" className="nav-quiet" onClick={(e) => scrollToId(e, 'sample')}>
-              ספרים לדוגמה
-            </a>
-            <a href="#feedback" className="nav-quiet" onClick={(e) => scrollToId(e, 'feedback')}>
-              משוב
-            </a>
-          </>
-        )}
-        <a href={paths.books()} aria-current={route.name === 'books' ? 'page' : undefined}>
-          {me ? 'הספרים שלי' : 'כניסה למתנסים'}
+        <a href={onHome ? '#how' : '/#/?to=how'} className="nav-quiet" onClick={(e) => onHome && scrollToId(e, 'how')}>
+          איך זה עובד
+        </a>
+        <a href={onHome ? '#sample' : '/#/?to=sample'} className="nav-quiet" onClick={(e) => onHome && scrollToId(e, 'sample')}>
+          ספרים לדוגמה
+        </a>
+        <a href="/questions" className="nav-quiet" aria-current={route.name === 'questions' ? 'page' : undefined}>
+          שאלות נפוצות
+        </a>
+        <a href={`/${paths.books()}`} aria-current={route.name === 'books' ? 'page' : undefined}>
+          {me ? 'הספרים שלי' : 'כניסה'}
         </a>
         {me?.role === 'admin' && (
-          <a href={paths.admin()} aria-current={route.name === 'admin' ? 'page' : undefined}>
+          <a href={`/${paths.admin()}`} aria-current={route.name === 'admin' ? 'page' : undefined}>
             ניהול
           </a>
         )}

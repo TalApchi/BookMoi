@@ -140,6 +140,8 @@ export interface CostLog {
 
 export interface ServerBook {
   id: string
+  /** The parent's mobile number (+972...). Missing on books made before sign-in existed: only admins see those. */
+  owner?: string
   draftId: string
   createdAt: string
   updatedAt: string

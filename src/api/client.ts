@@ -7,6 +7,12 @@ import type { ServerBook } from '../shared/api'
 
 export interface Me {
   role: 'customer' | 'admin'
+  /** The mobile number (+972...); empty for the admin password and for local development. */
+  account: string
+  /** Tal approved this person to make books. */
+  canCreate: boolean
+  /** New books per 24 hours; null = no limit (admins). */
+  booksPerDay: number | null
   mode: 'real' | 'mock'
   textProvider: string
   bookPages: number

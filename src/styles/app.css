@@ -1861,3 +1861,42 @@ textarea:focus-visible {
   margin-block-start: var(--space-2);
   color: var(--color-ink-soft);
 }
+
+/* ---------- /questions page ---------- */
+.questions-page {
+  min-block-size: 70vh;
+}
+.questions-page h1 {
+  font-size: var(--text-xl, 2rem);
+  text-align: center;
+}
+.questions-more {
+  color: var(--color-ink-soft);
+}
+
+/* ---------- Sign-in ---------- */
+.login-note {
+  font-size: var(--text-sm, 0.95rem);
+  color: var(--color-ink-soft);
+}
+.admin-login {
+  border-block-start: 1px solid var(--color-line, rgba(46, 42, 38, 0.15));
+  padding-block-start: var(--space-3);
+  font-size: var(--text-sm, 0.95rem);
+}
+.admin-login summary {
+  cursor: pointer;
+  color: var(--color-ink-soft);
+}
+.admin-login form {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+}
+.login-step {
+  display: grid;
+  gap: var(--space-3);
+}
+.nowrap {
+  white-space: nowrap;
+}
