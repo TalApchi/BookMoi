@@ -5,6 +5,7 @@
  *  - text:    Claude writes the Hebrew story (Gemini if no Claude key is set)
  * In "mock" mode nothing leaves the server: placeholder pictures and a canned story.
  */
+import { randomUUID } from 'node:crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import sharp from 'sharp'
 import type { CostLog, JudgeResult } from '../src/shared/api.ts'
@@ -61,6 +62,140 @@ export async function generateImage(prompt: string, refs: Img[], aspect: string,
     await sleep(1500 * attempt)
   }
   throw new AiError(`image generation failed: ${lastError}`)
+}
+
+// ---------------- images in a batch: same model and prompt, half price, ready within 24 hours ----------------
+// Used only for the pages drawn after payment: Tal checks every book by hand anyway, so nobody waits on them.
+// Google's Batch API takes generateContent requests; the model, prompt, reference images, size and aspect
+// are exactly what generateImage sends, so the pictures are the same quality.
+
+export interface ImageJob {
+  key: string
+  prompt: string
+  refs: Img[]
+  aspect: string
+}
+
+/** One batch submitted to Google, and which jobs (by key) are in it. */
+export interface SubmittedBatch {
+  name: string
+  keys: string[]
+  submittedAt: string
+}
+
+export type BatchCheck = { done: false } | { done: true; state: string; images: Map<string, Buffer | null> }
+
+/** Google caps an inline batch at 20MB; stay well under it and split bigger books into several batches. */
+const BATCH_MAX_BYTES = 18 * 1024 * 1024
+const mockBatches = new Map<string, ImageJob[]>()
+
+function batchRequest(j: ImageJob) {
+  return {
+    request: {
+      contents: [{ role: 'user', parts: [{ text: j.prompt }, ...j.refs.map(imgPart)] }],
+      generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: j.aspect, imageSize: '2K' } },
+    },
+    metadata: { key: j.key },
+  }
+}
+
+/**
+ * Send jobs to Google's Batch API. Returns the batches that were accepted and the keys that were not
+ * (the caller draws those the normal way, so a book is never stuck because batching failed).
+ */
+export async function submitImageBatch(jobs: ImageJob[], label: string): Promise<{ submitted: SubmittedBatch[]; failedKeys: string[] }> {
+  const now = new Date().toISOString()
+  if (config.mode === 'mock') {
+    const name = `mock-batches/${randomUUID()}`
+    mockBatches.set(name, jobs)
+    return { submitted: [{ name, keys: jobs.map((j) => j.key), submittedAt: now }], failedKeys: [] }
+  }
+  const chunks: { requests: ReturnType<typeof batchRequest>[]; keys: string[]; bytes: number }[] = []
+  for (const j of jobs) {
+    const r = batchRequest(j)
+    const bytes = JSON.stringify(r).length
+    let last = chunks.at(-1)
+    if (!last || (last.keys.length && last.bytes + bytes > BATCH_MAX_BYTES)) {
+      last = { requests: [], keys: [], bytes: 0 }
+      chunks.push(last)
+    }
+    last.requests.push(r)
+    last.keys.push(j.key)
+    last.bytes += bytes
+  }
+  const submitted: SubmittedBatch[] = []
+  const failedKeys: string[] = []
+  for (const chunk of chunks) {
+    if (chunk.bytes > BATCH_MAX_BYTES) {
+      failedKeys.push(...chunk.keys)
+      continue
+    }
+    const res = await fetch(`${GOOGLE}/models/${config.imageModel}:batchGenerateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': config.googleKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ batch: { displayName: label, inputConfig: { requests: { requests: chunk.requests } } } }),
+    }).catch(() => null)
+    const json = (await res?.json().catch(() => ({}))) as { name?: string; error?: unknown } | undefined
+    if (res?.ok && json?.name) submitted.push({ name: json.name, keys: chunk.keys, submittedAt: now })
+    else {
+      console.warn(`image batch submit failed: ${JSON.stringify(json?.error ?? json ?? 'no response').slice(0, 300)}`)
+      failedKeys.push(...chunk.keys)
+    }
+  }
+  return { submitted, failedKeys }
+}
+
+type BatchPart = { thought?: boolean; inlineData?: { data?: string }; inline_data?: { data?: string } }
+type InlinedResponse = {
+  metadata?: { key?: string }
+  response?: { candidates?: { content?: { parts?: BatchPart[] } }[] }
+  error?: unknown
+}
+
+/** Ask Google whether a batch is finished. A finished batch returns every key: its picture, or null if that one failed. */
+export async function checkImageBatch(batch: SubmittedBatch, meter: CostLog): Promise<BatchCheck> {
+  if (config.mode === 'mock') {
+    const jobs = mockBatches.get(batch.name)
+    const images = new Map<string, Buffer | null>(batch.keys.map((k) => [k, null]))
+    for (const j of jobs ?? []) images.set(j.key, await mockImage(j.prompt, j.aspect, meter))
+    mockBatches.delete(batch.name)
+    return { done: true, state: jobs ? 'BATCH_STATE_SUCCEEDED' : 'BATCH_STATE_EXPIRED', images }
+  }
+  const res = await fetch(`${GOOGLE}/${batch.name}`, { headers: { 'x-goog-api-key': config.googleKey } }).catch(() => null)
+  if (!res) return { done: false }
+  const json = (await res.json().catch(() => ({}))) as {
+    done?: boolean
+    state?: string
+    metadata?: { state?: string; output?: { inlinedResponses?: { inlinedResponses?: InlinedResponse[] } } }
+    response?: { output?: { inlinedResponses?: { inlinedResponses?: InlinedResponse[] } }; inlinedResponses?: { inlinedResponses?: InlinedResponse[] } }
+    dest?: { inlinedResponses?: InlinedResponse[] }
+  }
+  const images = new Map<string, Buffer | null>(batch.keys.map((k) => [k, null]))
+  // A batch Google no longer knows is gone for good; any other server error is worth asking again later.
+  if (res.status === 404) return { done: true, state: 'NOT_FOUND', images }
+  if (!res.ok) return { done: false }
+  const state = json.metadata?.state ?? json.state ?? (json.done ? 'BATCH_STATE_SUCCEEDED' : '')
+  if (!/SUCCEEDED|FAILED|CANCELLED|EXPIRED/.test(state)) return { done: false }
+  const list =
+    json.metadata?.output?.inlinedResponses?.inlinedResponses ??
+    json.response?.output?.inlinedResponses?.inlinedResponses ??
+    json.response?.inlinedResponses?.inlinedResponses ??
+    json.dest?.inlinedResponses ??
+    []
+  for (const [i, item] of list.entries()) {
+    const key = item.metadata?.key ?? batch.keys[i]
+    // The model may send draft ("thought") pictures first; the last real one is the answer.
+    const data = (item.response?.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => !p.thought)
+      .map((p) => p.inlineData?.data ?? p.inline_data?.data)
+      .filter(Boolean)
+      .at(-1)
+    if (!key || !images.has(key) || !data) continue
+    meter.images++
+    meter.usd += config.imagePriceUsd * config.batchPriceFactor
+    images.set(key, await sharp(Buffer.from(data, 'base64')).jpeg({ quality: 88 }).toBuffer())
+  }
+  return { done: true, state, images }
 }
 
 // ---------------- vision (Gemini generateContent) ----------------

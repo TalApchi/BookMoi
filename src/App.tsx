@@ -11,6 +11,7 @@ import { ProjectShell } from './screens/ProjectShell'
 import { SampleBookScreen } from './screens/public/SampleBookScreen'
 import { QuestionsPage } from './screens/public/QuestionsPage'
 import { WaitingForApproval } from './screens/WaitingForApproval'
+import { Notice } from './ui/Notice'
 import { AppHeader } from './ui/AppHeader'
 
 type Session = { status: 'checking' } | { status: 'login' } | { status: 'in'; me: Me } | { status: 'offline' }
@@ -73,6 +74,7 @@ export default function App() {
       {route.name === 'books' && <MyBooks />}
       {/* key: a different project gets a fresh editor; switching steps keeps the same one. */}
       {route.name === 'book' && me && !me.canCreate && <WaitingForApproval me={me} />}
+      {route.name === 'book' && me?.canCreate && me.previewsLeft === 0 && <PreviewUsed />}
       {route.name === 'book' && me?.canCreate && <ProjectShell key={route.id} id={route.id} section={route.section} focus={route.focus} />}
       {route.name === 'made' && <MadeShell key={route.id} id={route.id} section={route.section} />}
       {route.name === 'admin' && (isAdmin ? <AdminList /> : <NoAccess />)}
@@ -86,6 +88,25 @@ export default function App() {
         </main>
       )}
     </>
+  )
+}
+
+/** The free taste is used: say so before the parent fills in a new book, not after. */
+function PreviewUsed() {
+  return (
+    <div className="page preview-used">
+      <Notice
+        tone="info"
+        title="כבר יש לכם ספר שעוד לא הוזמן"
+        action={
+          <a className="btn btn-secondary btn-sm" href="/#/books">
+            לספרים שלי
+          </a>
+        }
+      >
+        <p>הטעימה בחינם היא ספר אחד בכל פעם. אפשר להמשיך את הספר הזה ולהזמין אותו, ואז להתחיל ספר חדש.</p>
+      </Notice>
+    </div>
   )
 }
 

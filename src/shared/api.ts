@@ -168,13 +168,29 @@ export interface ServerBook {
   previewRedraws?: number
   /** How much text per page, relative to what suits the reader's age. */
   textAmount?: TextAmount
+  /** Pages being drawn at half price through Google's Batch API (after payment); kept so a restart picks up where it was. */
+  imageBatch?: ImageBatchState | null
   costs: CostLog
+}
+
+export interface ImageBatchState {
+  /** Which drawing round (1..MAX_TRIES): a page the judge rejects goes into the next round. */
+  round: number
+  /** Pages not finished yet. */
+  pending: string[]
+  /** Batches waiting at Google: their name, the page ids in them, and when they were sent. */
+  batches: { name: string; keys: string[]; submittedAt: string }[]
+  /** Best try so far per page, for pages that never pass the judge. */
+  best: Record<string, { imageId: string; score: number }>
 }
 
 export type TextAmount = 'less' | 'normal' | 'more'
 
 /** Free redraws before payment. */
 export const PREVIEW_REDRAWS = 3
+
+/** Portrait rounds per character (the first drawing counts): 4 new options each time, and each round costs real money. */
+export const PORTRAIT_ROUNDS = 3
 
 /** Paid: the whole book may be drawn and the images are served clean. */
 export const isPaid = (b: { order: Order | null }) => b.order !== null

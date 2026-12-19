@@ -18,8 +18,8 @@ npm start                # שרת + אתר: http://localhost:8787
 npm run build
 GEN_MODE=mock DATA_DIR=/tmp/bm-test PORT=4173 node server/index.ts &
 npm run verify                                                     # הטיוטה: 55 בדיקות
-GEN_MODE=mock MOCK_DELAY_MS=150 DATA_DIR=/tmp/bm-order PORT=4174 node server/index.ts &
-BASE_URL=http://localhost:4174/ npm run verify:order               # הזמנה מלאה: 19 בדיקות (20 עם סיסמה)
+BOOK_PAGES=8 GEN_MODE=mock MOCK_DELAY_MS=150 DATA_DIR=/tmp/bm-order PORT=4174 node server/index.ts &
+BASE_URL=http://localhost:4174/ npm run verify:order               # הזמנה מלאה: 27 בדיקות (השרת עם BOOK_PAGES=8)
 ```
 
 ## הגדרות (משתני סביבה)
@@ -28,6 +28,8 @@ BASE_URL=http://localhost:4174/ npm run verify:order               # הזמנה 
 | `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_VERIFY_SID` | כניסה עם קוד ב-SMS דרך Twilio Verify (רק למספרי נייד ישראליים). | ריק |
 | `ADMIN_PHONES` | מספרי נייד שמקבלים את מסך הניהול, מופרדים בפסיק, למשל `0501234567`. | ריק |
 | `BOOKS_PER_DAY` | כמה ספרים הורה מאושר יכול להתחיל ביממה. למנהלים אין הגבלה. | 3 |
+| `FREE_PREVIEWS` | כמה ספרים שעוד לא הוזמנו (טעימות חינם) הורה יכול להחזיק בבת אחת. למנהלים אין הגבלה. | 1 |
+| `BATCH_IMAGES` | `off` מצייר את העמודים שאחרי התשלום מיד ובמחיר מלא. ברירת המחדל: דרך ה-Batch API של גוגל, אותו מודל בחצי מחיר, מוכן תוך עד 24 שעות (בדרך כלל הרבה פחות) | פועל |
 | `SITE_URL` | הכתובת הציבורית כשיהיה דומיין, למשל `https://bookmoi.co.il` (לגוגל ולתצוגת קישורים). בלי זה: הכתובת שהגולש הגיע ממנה | ריק |
 | `GOOGLE_SITE_VERIFICATION` | הקוד מ-Google Search Console (שיטת HTML tag, רק מה שבתוך content) | ריק |
 | `ADMIN_PASSWORD` | כניסת גיבוי למסך הניהול, בלי SMS. לא נותנים להורים. | ריק |
