@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ServerBook, ServerCharacter } from '../../shared/api'
+import { PORTRAIT_ROUNDS, type ServerBook, type ServerCharacter } from '../../shared/api'
 import { paths } from '../../routing/router'
 import { Notice } from '../../ui/Notice'
 import { BookImage, JobBar, useAction, type Accept } from './common'
@@ -107,7 +107,12 @@ function CharacterCard({ book, character: c, accept, locked }: { book: ServerBoo
               })}
             </ul>
           </fieldset>
-          {!locked && (
+          {!locked && c.rounds >= PORTRAIT_ROUNDS && (
+            <p className="field-hint">
+              זה הסבב האחרון ({PORTRAIT_ROUNDS} מתוך {PORTRAIT_ROUNDS}). בחרו את האפשרות הכי דומה, ובשלב הבא אפשר לבקש תיקונים בעמודים.
+            </p>
+          )}
+          {!locked && c.rounds < PORTRAIT_ROUNDS && (
             <div className="redo">
               {!redo ? (
                 <button type="button" className="link-btn" onClick={() => setRedo(true)} disabled={busy}>

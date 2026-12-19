@@ -176,6 +176,9 @@ export type TextAmount = 'less' | 'normal' | 'more'
 /** Free redraws before payment. */
 export const PREVIEW_REDRAWS = 3
 
+/** Portrait rounds per character (the first drawing counts): 4 new options each time, and each round costs real money. */
+export const PORTRAIT_ROUNDS = 3
+
 /** Paid: the whole book may be drawn and the images are served clean. */
 export const isPaid = (b: { order: Order | null }) => b.order !== null
 

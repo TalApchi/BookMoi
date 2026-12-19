@@ -13,6 +13,10 @@ export interface Me {
   canCreate: boolean
   /** New books per 24 hours; null = no limit (admins). */
   booksPerDay: number | null
+  /** Free tastes left: books they may still start before ordering one. null = no limit (admins). */
+  previewsLeft: number | null
+  /** Their book that is not ordered yet, if any. */
+  unpaidBookId: string | null
   mode: 'real' | 'mock'
   textProvider: string
   bookPages: number

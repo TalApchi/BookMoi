@@ -58,6 +58,8 @@ export const config = {
   parallel: num(env.PARALLEL_PAGES, 6),
   /** Price per generated 2K image in USD (Nano Banana Pro list price). */
   imagePriceUsd: num(env.IMAGE_PRICE_USD, 0.134),
+  /** Books a parent may have that are not ordered yet: each one is a free taste that costs real money. Admins: no limit. */
+  freePreviews: num(env.FREE_PREVIEWS, 1),
   mockDelayMs: num(env.MOCK_DELAY_MS, 400),
   /** False when running on Railway without a volume: every deploy would wipe all books. */
   persistentStorage: Boolean(env.DATA_DIR || env.RAILWAY_VOLUME_MOUNT_PATH || !env.RAILWAY_ENVIRONMENT),

@@ -15,6 +15,7 @@ import {
   orderTotal,
   isPaid,
   PREVIEW_REDRAWS,
+  PORTRAIT_ROUNDS,
   type OrderStatus,
   type ServerBook,
   type ServerCharacter,
@@ -201,18 +202,27 @@ async function mayCreate(c: Context<Env>) {
   return Boolean((await getUser(c.get('account')))?.approved)
 }
 
-app.get('/api/me', async (c) =>
-  c.json({
+/** Books this parent started and has not ordered yet (each one is a free taste). */
+async function unpaidBooks(c: Context<Env>) {
+  return (await listBooks()).filter((b) => b.owner === c.get('account') && !isPaid(b))
+}
+
+app.get('/api/me', async (c) => {
+  const admin = c.get('role') === 'admin'
+  const unpaid = admin ? [] : await unpaidBooks(c)
+  return c.json({
     role: c.get('role'),
     account: c.get('account'),
     canCreate: await mayCreate(c),
-    booksPerDay: c.get('role') === 'admin' ? null : config.booksPerDay,
+    booksPerDay: admin ? null : config.booksPerDay,
+    previewsLeft: admin ? null : Math.max(0, config.freePreviews - unpaid.length),
+    unpaidBookId: unpaid[0]?.id ?? null,
     mode: config.mode,
     textProvider: textProvider(),
     bookPages: config.bookPages,
     persistentStorage: config.persistentStorage,
-  }),
-)
+  })
+})
 
 // ---------------- helpers ----------------
 
@@ -280,6 +290,18 @@ app.post('/api/books', async (c) => {
     const since = Date.now() - 24 * 3600_000
     const today = (await listBooks()).filter((b) => b.owner === c.get('account') && Date.parse(b.createdAt) > since).length
     if (today >= config.booksPerDay) return c.json({ error: `אפשר להתחיל עד ${config.booksPerDay} ספרים ביממה. נסו שוב מחר.` }, 429)
+    // Each book drawn before payment is a free taste that costs real money: one open taste per parent.
+    const unpaid = (await unpaidBooks(c)).length
+    if (unpaid >= config.freePreviews)
+      return c.json(
+        {
+          error:
+            config.freePreviews === 1
+              ? 'כבר יש לכם ספר שעוד לא הוזמן. אפשר להמשיך אותו ולהזמין אותו, ואז להתחיל ספר חדש.'
+              : `כבר יש לכם ${unpaid} ספרים שעוד לא הוזמנו. אפשר להזמין אחד מהם, ואז להתחיל ספר חדש.`,
+        },
+        429,
+      )
   }
   const body = await c.req.parseBody({ all: true })
   const draft = JSON.parse(String(body.draft ?? '{}')) as DraftUpload
@@ -399,8 +421,12 @@ app.post('/api/books/:id/characters/:cid/redo', async (c) => {
   assertEditable(b)
   if (b.stage !== 'characters' && b.stage !== 'story') bad('אחרי שהסיפור נכתב לא מחליפים דמות')
   const { feedback = '' } = await c.req.json<{ feedback?: string }>().catch(() => ({} as Record<string, never>))
-  if (!b.characters.some((x) => x.id === c.req.param('cid'))) throw new NotFound()
-  return c.json(await pipeline.startPortraits(b.id, [c.req.param('cid')], feedback.slice(0, 500)))
+  const ch = b.characters.find((x) => x.id === c.req.param('cid'))
+  if (!ch) throw new NotFound()
+  // Trying again after a failed drawing is free of this cap; asking for new options is not.
+  if (ch.status !== 'failed' && ch.rounds >= PORTRAIT_ROUNDS && c.get('role') !== 'admin')
+    bad(`אפשר לבקש עד ${PORTRAIT_ROUNDS} סבבי ציור לכל דמות. בחרו את האפשרות הכי דומה, ובשלב הבא אפשר לבקש תיקונים בעמודים.`)
+  return c.json(await pipeline.startPortraits(b.id, [ch.id], feedback.slice(0, 500)))
 })
 
 app.post('/api/books/:id/characters/:cid/approve', async (c) => {
