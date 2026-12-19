@@ -12,16 +12,14 @@
  */
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
-import type { CostLog, ImageBatchState, Job, JudgeResult, ServerBook, ServerCharacter, ServerPage, StoryIdea } from '../src/shared/api.ts'
+import type { CostLog, Job, JudgeResult, ServerBook, ServerCharacter, ServerPage, StoryIdea } from '../src/shared/api.ts'
 import { isPaid } from '../src/shared/api.ts'
-import { checkImageBatch, describeCharacter, generateImage, judgePage, submitImageBatch, textJson, type Img } from './ai.ts'
+import { describeCharacter, generateImage, judgePage, textJson, type Img } from './ai.ts'
 import { config } from './config.ts'
 import * as P from './prompts.ts'
 import { getBook, listBooks, readImage, saveImage, updateBook } from './store.ts'
 
 export class Busy extends Error {}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const emptyMeter = (): CostLog => ({ images: 0, judgeCalls: 0, textCalls: 0, usd: 0 })
 
@@ -91,16 +89,9 @@ async function startJob(
   return book
 }
 
-/**
- * After a restart nothing is running: mark interrupted work as failed so it can be retried.
- * Paid pages waiting at Google's Batch API are already paid for, so those books go back to waiting for them.
- */
+/** After a restart nothing is running: mark interrupted work as failed so it can be retried. */
 export async function recoverInterrupted() {
   for (const b of await listBooks()) {
-    if (b.imageBatch?.pending.length) {
-      await resumePaidPages(b).catch((e) => console.error(`could not resume image batch on ${b.id}`, e))
-      continue
-    }
     const stuck =
       b.job?.status === 'running' ||
       b.characters.some((c) => c.status === 'generating') ||
@@ -382,7 +373,13 @@ async function illustrate(bookId: string, pageIds: string[], progress: (done: nu
       const pid = queue.shift()!
       await illustrateOne(bookId, pid, note).catch(async (e) => {
         console.error('page failed', e)
-        await failPage(bookId, pid)
+        await updateBook(bookId, (b) => {
+          const p = allPages(b).find((x) => x.id === pid)
+          if (p) {
+            p.illustration.status = 'failed'
+            p.illustration.error = 'הציור נכשל. אפשר לנסות שוב.'
+          }
+        })
       })
       await progress(++done)
     }
@@ -390,19 +387,7 @@ async function illustrate(bookId: string, pageIds: string[], progress: (done: nu
   await Promise.all(Array.from({ length: Math.max(1, config.parallel) }, worker))
 }
 
-/** Everything needed to draw one page and judge the result. */
-interface PageWork {
-  pageId: string
-  prompt: string
-  refs: Img[]
-  judgeRefs: { key: string; description: string; images: Img[] }[]
-  castNames: string[]
-  extras: string
-  aspect: string
-}
-
-/** Mark the page as being drawn and gather its prompt and reference images. */
-async function preparePage(bookId: string, pageId: string, note: string): Promise<PageWork> {
+async function illustrateOne(bookId: string, pageId: string, note: string) {
   const book = await updateBook(bookId, (b) => {
     const p = allPages(b).find((x) => x.id === pageId)!
     p.illustration.status = 'generating'
@@ -436,170 +421,37 @@ async function preparePage(bookId: string, pageId: string, note: string): Promis
     description: `${c.name}, ${c.description}`,
     images: [portraits[i]],
   }))
-  // Landscape book: cover and pages share one size.
-  return { pageId, prompt, refs, judgeRefs, castNames: cast.map((c) => c.name), extras: page.extras, aspect: '4:3' }
-}
+  const aspect = '4:3' // landscape book: cover and pages share one size
 
-/** Save one drawn try, let the judge score it, and keep it among the page's tries. */
-async function judgeAndKeep(bookId: string, w: PageWork, image: Buffer, meter: CostLog): Promise<{ imageId: string; score: number; judge: JudgeResult }> {
-  const imageId = await saveImage(bookId, image)
-  let judge = await judgePage({ mime: 'image/jpeg', data: image }, w.judgeRefs, meter)
-  // Extras the story asked for are allowed; the judge cannot know which those are by itself.
-  if (w.extras && judge.extra.length && !judge.error) {
-    judge = { ...judge, pass: Object.values(judge.scores).every((s) => s >= config.judgeThreshold) && !judge.missing.length }
+  const meter = emptyMeter()
+  let best: { imageId: string; score: number; judge: JudgeResult } | null = null
+  for (let t = 1; t <= config.maxTries; t++) {
+    const image = await generateImage(prompt, refs, aspect, meter)
+    const imageId = await saveImage(bookId, image)
+    let judge = await judgePage({ mime: 'image/jpeg', data: image }, judgeRefs, meter)
+    // Extras the story asked for are allowed; the judge cannot know which those are by itself.
+    if (page.extras && judge.extra.length && !judge.error) {
+      judge = { ...judge, pass: Object.values(judge.scores).every((s) => s >= config.judgeThreshold) && !judge.missing.length }
+    }
+    // Show names instead of C1/C2 to people reading the review screen.
+    judge.scores = Object.fromEntries(Object.entries(judge.scores).map(([k, v]) => [cast[Number(k.slice(1)) - 1]?.name ?? k, v]))
+    const score = Math.min(...cast.map((c) => judge.scores[c.name] ?? 0)) - (judge.extra.length && !page.extras ? 5 : 0)
+    await updateBook(bookId, (b) => {
+      const p = allPages(b).find((x) => x.id === pageId)!
+      p.illustration.attempts.push({ imageId, at: new Date().toISOString(), judge })
+      addCosts(b, meter)
+    })
+    Object.assign(meter, emptyMeter())
+    if (!best || score > best.score) best = { imageId, score, judge }
+    if (judge.pass) break
   }
-  // Show names instead of C1/C2 to people reading the review screen.
-  judge.scores = Object.fromEntries(Object.entries(judge.scores).map(([k, v]) => [w.castNames[Number(k.slice(1)) - 1] ?? k, v]))
-  const score = Math.min(...w.castNames.map((name) => judge.scores[name] ?? 0)) - (judge.extra.length && !w.extras ? 5 : 0)
-  await updateBook(bookId, (b) => {
-    const p = allPages(b).find((x) => x.id === w.pageId)!
-    p.illustration.attempts.push({ imageId, at: new Date().toISOString(), judge })
-    addCosts(b, meter)
-  })
-  Object.assign(meter, emptyMeter())
-  return { imageId, score, judge }
-}
-
-/** Show the chosen try as the page's picture. */
-async function finishPage(bookId: string, pageId: string, imageId: string) {
   await updateBook(bookId, (b) => {
     const p = allPages(b).find((x) => x.id === pageId)!
-    p.illustration.imageId = imageId
+    p.illustration.imageId = best!.imageId
     p.illustration.status = 'ready'
     p.illustration.outdated = false
     p.illustration.review = null
   })
-}
-
-async function failPage(bookId: string, pageId: string) {
-  await updateBook(bookId, (b) => {
-    const p = allPages(b).find((x) => x.id === pageId)
-    if (p) {
-      p.illustration.status = 'failed'
-      p.illustration.error = 'הציור נכשל. אפשר לנסות שוב.'
-    }
-  })
-}
-
-async function illustrateOne(bookId: string, pageId: string, note: string) {
-  const w = await preparePage(bookId, pageId, note)
-  const meter = emptyMeter()
-  let best: { imageId: string; score: number } | null = null
-  for (let t = 1; t <= config.maxTries; t++) {
-    const image = await generateImage(w.prompt, w.refs, w.aspect, meter)
-    const tried = await judgeAndKeep(bookId, w, image, meter)
-    if (!best || tried.score > best.score) best = tried
-    if (tried.judge.pass) break
-  }
-  await finishPage(bookId, pageId, best!.imageId)
-}
-
-// ---------------- after payment: the rest of the book at half price ----------------
-
-/**
- * Draw the pages that waited for the order. With batching on, they go to Google's Batch API: the same model,
- * prompt and reference images at half the price, ready within 24 hours (usually much sooner). Tal checks every
- * book before print anyway, so nobody is waiting on these minutes.
- */
-export function startPaidPages(bookId: string, pageIds: string[]): Promise<ServerBook> {
-  if (!config.batchImages) return startIllustrate(bookId, pageIds, '')
-  return startJob(
-    bookId,
-    'illustrate',
-    BATCH_MESSAGE,
-    pageIds.length,
-    async (progress) => {
-      await illustrateBatch(bookId, { round: 0, pending: [...pageIds], batches: [], best: {} }, pageIds.length, progress)
-    },
-    (b) => {
-      for (const p of allPages(b)) if (pageIds.includes(p.id)) p.illustration.status = 'pending'
-    },
-  )
-}
-
-const BATCH_MESSAGE = 'מציירים את שאר הספר. בדרך כלל זה לוקח פחות משעה, ולפעמים עד יום. אפשר לסגור את הדף ולחזור אחר כך.'
-
-/** After a restart: keep waiting for batches that were already sent (they are paid for). */
-function resumePaidPages(book: ServerBook): Promise<ServerBook> {
-  const state = book.imageBatch!
-  const total = allPages(book).filter((p) => state.pending.includes(p.id) || p.illustration.status === 'ready').length
-  return startJob(book.id, 'illustrate', BATCH_MESSAGE, total, async (progress) => {
-    await illustrateBatch(book.id, state, total, progress)
-  })
-}
-
-async function illustrateBatch(bookId: string, state: ImageBatchState, total: number, progress: (done: number) => Promise<void>) {
-  const save = () =>
-    updateBook(bookId, (b) => {
-      b.imageBatch = state.pending.length || state.batches.length ? structuredClone(state) : null
-    })
-  const works = new Map<string, PageWork>()
-  for (const id of state.pending) works.set(id, await preparePage(bookId, id, ''))
-  const meter = emptyMeter()
-  const fallback: string[] = []
-  let done = total - state.pending.length
-  await progress(done)
-
-  while (state.pending.length) {
-    if (!state.batches.length) {
-      if (state.round >= config.maxTries) break
-      state.round++
-      const jobs = state.pending.map((id) => {
-        const w = works.get(id)!
-        return { key: id, prompt: w.prompt, refs: w.refs, aspect: w.aspect }
-      })
-      const { submitted, failedKeys } = await submitImageBatch(jobs, `bookmoi ${bookId} round ${state.round}`)
-      state.batches = submitted
-      // Pages Google would not take in a batch are drawn the normal way at the end, so the book is never stuck.
-      if (failedKeys.length) {
-        fallback.push(...failedKeys)
-        state.pending = state.pending.filter((id) => !failedKeys.includes(id))
-      }
-      await save()
-      continue
-    }
-    for (const batch of [...state.batches]) {
-      const timedOut = Date.now() - Date.parse(batch.submittedAt) > config.batchTimeoutMs
-      const check = await checkImageBatch(batch, meter)
-      if (!check.done && !timedOut) continue
-      const images = check.done ? check.images : new Map<string, Buffer | null>()
-      if (!check.done || check.state !== 'BATCH_STATE_SUCCEEDED') console.warn(`image batch ${batch.name} ended: ${check.done ? check.state : 'timed out'}`)
-      for (const id of batch.keys) {
-        const image = images.get(id)
-        if (!image) continue
-        const tried = await judgeAndKeep(bookId, works.get(id)!, image, meter)
-        if (!state.best[id] || tried.score > state.best[id].score) state.best[id] = { imageId: tried.imageId, score: tried.score }
-        if (tried.judge.pass) {
-          await finishPage(bookId, id, tried.imageId)
-          state.pending = state.pending.filter((x) => x !== id)
-          await progress(++done)
-        }
-      }
-      // Pages still pending (rejected by the judge, or no picture came back) go into the next round.
-      state.batches = state.batches.filter((x) => x.name !== batch.name)
-      await save()
-    }
-    if (state.batches.length) await sleep(config.batchPollMs)
-  }
-
-  // Out of rounds: keep each page's best try; a page that never got a picture is drawn the normal way.
-  for (const id of state.pending) {
-    if (state.best[id]) {
-      await finishPage(bookId, id, state.best[id].imageId)
-      await progress(++done)
-    } else fallback.push(id)
-  }
-  state.pending = []
-  state.batches = []
-  await save()
-  await charge(bookId, meter)
-  for (const id of fallback) {
-    await illustrateOne(bookId, id, '').catch(async (e) => {
-      console.error('page failed', e)
-      await failPage(bookId, id)
-    })
-    await progress(++done)
-  }
 }
 
 /** The parent picks a different try of the same page (all tries are kept). */

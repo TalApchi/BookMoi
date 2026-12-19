@@ -546,7 +546,7 @@ app.post('/api/books/:id/order', async (c) => {
   })
   // Paid: now draw every page that waited for the order.
   const rest = [paid.cover, ...paid.pages].filter((p) => p && p.illustration.status !== 'ready').map((p) => p!.id)
-  return c.json(rest.length ? await pipeline.startPaidPages(b.id, rest) : paid)
+  return c.json(rest.length ? await pipeline.startIllustrate(b.id, rest, '') : paid)
 })
 
 /** The parent is happy with every page: send the book to Tal's check before print. */

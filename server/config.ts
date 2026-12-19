@@ -58,17 +58,6 @@ export const config = {
   parallel: num(env.PARALLEL_PAGES, 6),
   /** Price per generated 2K image in USD (Nano Banana Pro list price). */
   imagePriceUsd: num(env.IMAGE_PRICE_USD, 0.134),
-  /**
-   * Pages drawn after payment go through Google's Batch API: same model and prompt, half price, ready within
-   * 24 hours (usually much sooner). BATCH_IMAGES=off draws them right away at full price.
-   */
-  batchImages: env.BATCH_IMAGES !== 'off',
-  /** Batch price as a share of the normal price (Google: 50%). */
-  batchPriceFactor: num(env.BATCH_PRICE_FACTOR, 0.5),
-  /** How often to ask Google whether a batch is ready. */
-  batchPollMs: num(env.BATCH_POLL_MS, 60_000),
-  /** Give up on a batch after this long (Google's target is 24 hours) and draw what is missing the normal way. */
-  batchTimeoutMs: num(env.BATCH_TIMEOUT_MS, 26 * 3600_000),
   /** Books a parent may have that are not ordered yet: each one is a free taste that costs real money. Admins: no limit. */
   freePreviews: num(env.FREE_PREVIEWS, 1),
   mockDelayMs: num(env.MOCK_DELAY_MS, 400),
